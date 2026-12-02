@@ -1137,12 +1137,12 @@ type column struct{ name, desc string }
 
 var weatherColumns = []column{
 	{"HOUR", "local hour"},
-	{"CLOUD", "effective cloud cover (high cloud counts half), and rain when any"},
+	{"CLOUD", "effective cloud cover of the three layers, and rain when any"},
 	{"LOW/MID/HIGH", "cloud cover per layer"},
 	{"TRANSP", "7Timer transparency, 1 best to 8 worst"},
 	{"EXT", "atmospheric extinction, mag per airmass"},
 	{"SEEING", "7Timer seeing (star FWHM); ~n\" estimated from the upper air"},
-	{"DEW SPREAD", "temperature minus dew point; dew forms below ~2-3 °C"},
+	{"DEW SPREAD", "temperature minus dew point; dew forms below ~2-3 °C, fog near 0"},
 	{"WIND/GUST", "mean wind / gusts, km/h; ~ capped at 3x the wind (not below 20), as scored"},
 }
 

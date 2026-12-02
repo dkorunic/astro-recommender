@@ -31,11 +31,12 @@ var (
 
 type HourWeather struct {
 	Seeing         float64 // star FWHM estimate in arcseconds from the upper-air profile, 0 = unknown (SUBS' blur and the SEEING column; not the score)
-	Cloud          float64 // effective cover, thin high cloud counted half
+	Cloud          float64 // effective cover of the three layers, high cloud at full weight
 	Low, Mid, High float64
 	Temp, DewPoint float64
 	Wind, Gust     float64 // wind at the hour; gust maximum during the hour that starts there
 	Precip         float64 // mm during the hour that starts there; NaN when unknown
+	Visibility     float64 // m at the hour; 0 when unknown (a reported 0 is kept as 1 m)
 }
 
 // RainGate is the precipitation (mm in the hour) from which the sky factor
@@ -99,16 +100,16 @@ type levelSeries struct{ Z, T, Wind, Dir []*float64 }
 // hourly is Open-Meteo's hourly block, values null when missing. Forecast
 // fills the surface weather, Profile the levels with SurfP, Temp, Wind and Dir.
 type hourly struct {
-	Time                                                           []int64
-	Low, Mid, High, Temp, DewPoint, Wind, Gust, Precip, SurfP, Dir []*float64
-	Level                                                          [len(pressures)]levelSeries
+	Time                                                                []int64
+	Low, Mid, High, Temp, DewPoint, Wind, Gust, Precip, Vis, SurfP, Dir []*float64
+	Level                                                               [len(pressures)]levelSeries
 }
 
 // Forecast fetches hourly weather from Open-Meteo, keyed by unix hour, plus
 // the site elevation (NaN if missing), which the aerosol forecast also gives
 // but only over its shorter range.
 func Forecast(ctx context.Context, lat, lon float64, start, end time.Time) (map[int64]HourWeather, float64, error) {
-	vars := "cloud_cover_low,cloud_cover_mid,cloud_cover_high," + keyTemp2m + ",dew_point_2m," + keyWind10m + ",wind_gusts_10m,precipitation"
+	vars := "cloud_cover_low,cloud_cover_mid,cloud_cover_high," + keyTemp2m + ",dew_point_2m," + keyWind10m + ",wind_gusts_10m,precipitation,visibility"
 	// 2 decimals (~1 km) is finer than the weather models and avoids sending an exact address.
 	url := fmt.Sprintf("https://api.open-meteo.com/v1/forecast?latitude=%.2f&longitude=%.2f&hourly=%s&timeformat=unixtime&timezone=UTC",
 		lat, lon, vars)
@@ -225,7 +226,7 @@ func decodeHourly(raw json.RawMessage) (hourly, error) {
 	}
 	named := map[string]any{
 		"time": &h.Time, "cloud_cover_low": &h.Low, "cloud_cover_mid": &h.Mid, "cloud_cover_high": &h.High,
-		"dew_point_2m": &h.DewPoint, "wind_gusts_10m": &h.Gust, "precipitation": &h.Precip,
+		"dew_point_2m": &h.DewPoint, "wind_gusts_10m": &h.Gust, "precipitation": &h.Precip, "visibility": &h.Vis,
 	}
 	for _, s := range surfaceSeries {
 		named[s.key] = s.of(&h)
@@ -316,18 +317,31 @@ next:
 		if v, ok := at(h.Precip, i+1); ok && v >= 0 && v <= 1000 && i+1 < len(h.Time) && h.Time[i+1] == t+3600 {
 			precip = v
 		}
+		// Visibility is optional like precipitation: missing, short or a
+		// sentinel leaves it unknown (0); a reported 0 m is fog, kept as 1 m.
+		vis := 0.0
+		if v, ok := at(h.Vis, i); ok && v >= 0 && v <= maxVisibility {
+			vis = max(v, 1)
+		}
 		out[t] = HourWeather{
 			Cloud: cloud, Low: *h.Low[i], Mid: *h.Mid[i], High: *h.High[i],
 			Temp: *h.Temp[i], DewPoint: *h.DewPoint[i], Wind: *h.Wind[i], Gust: gust, Precip: precip,
+			Visibility: vis,
 		}
 	}
 
 	return out, nil
 }
 
+// maxVisibility bounds a plausible visibility, m: the models cap theirs
+// at 24-50 km, so anything far past it is a sentinel.
+const maxVisibility = 1e6
+
 // effective is the cloud cover (%) of three layers given as fractions.
-// ponytail: layers treated as independent; thin cirrus blocks ~half the light.
-func effective(low, mid, high float64) float64 { return 100 * (1 - (1-low)*(1-mid)*(1-high/2)) }
+// High cloud counts in full: thin cirrus passes some light, but it scatters
+// the Moon's and the towns' into the field and leaves no deep-sky contrast.
+// ponytail: layers treated as independent (random overlap).
+func effective(low, mid, high float64) float64 { return 100 * (1 - (1-low)*(1-mid)*(1-high)) }
 
 // Models are the models whose cloud cover is shown beside Forecast's
 // best_match blend, a regional model where one covers the hour (over

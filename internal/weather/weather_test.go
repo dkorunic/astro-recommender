@@ -660,7 +660,7 @@ func TestFetchErrors(t *testing.T) {
 // layer leaves the hour unknown, never clear.
 func TestModelCloud(t *testing.T) {
 	h, err := decodeHourly(json.RawMessage(`{"time":[0,3600,7200,10800],
-		"cloud_cover_low":[50,null,0,-9999],"cloud_cover_mid":[0,0,0,0],"cloud_cover_high":[100,0,0,0]}`))
+		"cloud_cover_low":[50,null,0,-9999],"cloud_cover_mid":[0,0,0,0],"cloud_cover_high":[50,0,0,0]}`))
 	if err != nil {
 		t.Fatal(err)
 	}

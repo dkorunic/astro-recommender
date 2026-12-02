@@ -493,6 +493,31 @@ func TestMutBuildSky(t *testing.T) {
 	}
 }
 
+// Fog: the saturation ramp (spread 1 -> 0 °C) under the dew ramp's 0.7,
+// and visibility from fogClear to fogBad; unknown visibility (0) gates nothing.
+func TestMutBuildSkyFog(t *testing.T) {
+	cfg := &config.Config{Lat: 45.81, Lon: 15.98, Bortle: 5, Extinction: 0.2}
+	h0 := time.Date(2026, 10, 12, 18, 0, 0, 0, time.UTC)
+	f := Forecast{
+		Elevation: math.NaN(),
+		Weather: map[int64]weather.HourWeather{
+			h0.Unix():         {Temp: 10, DewPoint: 9.5, Precip: math.NaN()},                 // 0.7 × 0.5
+			h0.Unix() + 3600:  {Temp: 10, DewPoint: 0, Precip: math.NaN(), Visibility: 3000}, // 0.5
+			h0.Unix() + 7200:  {Temp: 10, DewPoint: 0, Precip: math.NaN(), Visibility: 800},  // 0
+			h0.Unix() + 10800: {Temp: 10, DewPoint: 10, Precip: math.NaN()},                  // 0
+		},
+	}
+	s := BuildSky(cfg, f, h0, h0.Add(3*time.Hour+30*time.Second))
+	for _, c := range []struct {
+		i    int
+		want float64
+	}{{0, 0.35}, {60, 0.5}, {120, 0}, {180, 0}} {
+		if q := s.Quality[c.i]; math.Abs(q-c.want) > 1e-9 {
+			t.Errorf("quality[%d] = %v, want %v", c.i, q, c.want)
+		}
+	}
+}
+
 // Minutes without a forecast hour get the covered minutes' mean.
 func TestMutBuildSkyGaps(t *testing.T) {
 	cfg := &config.Config{Lat: 45.81, Lon: 15.98, Extinction: 0.2}

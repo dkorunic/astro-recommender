@@ -58,7 +58,7 @@ func mutHourly(n int) hourly {
 	h := hourly{}
 	for i := range n {
 		h.Time = append(h.Time, mutT0+int64(i)*3600)
-		for _, s := range []*[]*float64{&h.Low, &h.Mid, &h.High, &h.Temp, &h.DewPoint, &h.Wind, &h.Gust, &h.Precip} {
+		for _, s := range []*[]*float64{&h.Low, &h.Mid, &h.High, &h.Temp, &h.DewPoint, &h.Wind, &h.Gust, &h.Precip, &h.Vis} {
 			*s = append(*s, new(0.0))
 		}
 	}
@@ -68,20 +68,28 @@ func mutHourly(n int) hourly {
 
 func TestMutWeatherCloudAndShift(t *testing.T) {
 	h := mutHourly(3)
-	h.Low[0], h.Mid[0], h.High[0] = new(50.0), new(0.0), new(100.0)
+	h.Low[0], h.Mid[0], h.High[0] = new(50.0), new(0.0), new(50.0)
 	h.Low[1], h.Mid[1], h.High[1] = new(20.0), new(50.0), new(40.0)
 	h.Wind = []*float64{new(5.0), new(6.0), new(7.0)}
 	h.Gust = []*float64{new(10.0), new(20.0), new(30.0)}
 	h.Precip = []*float64{new(9.0), new(0.3), new(0.7)}
+	h.Vis = []*float64{new(0.0), new(3000.0), new(-9999.0)}
 	out, err := h.weather()
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 1 − (1−0.5)(1−0)(1−1/2) = 75 %; 1 − 0.8·0.5·0.8 = 68 %.
+	// High cloud at full weight: 1 − (1−0.5)(1−0)(1−0.5) = 75 %
+	// (62.5 at half); 1 − 0.8·0.5·0.6 = 76 %.
 	mutNear(t, "cloud0", out[mutT0].Cloud, 75, 1e-9)
-	mutNear(t, "cloud1", out[mutT0+3600].Cloud, 68, 1e-9)
-	if out[mutT0].Low != 50 || out[mutT0].High != 100 {
+	mutNear(t, "cloud1", out[mutT0+3600].Cloud, 76, 1e-9)
+	if out[mutT0].Low != 50 || out[mutT0].High != 50 {
 		t.Errorf("raw layers %+v", out[mutT0])
+	}
+	// Visibility is the hour's own: a reported 0 is fog (1 m), a sentinel unknown (0).
+	for k, want := range []float64{1, 3000, 0} {
+		if v := out[mutT0+int64(k)*3600].Visibility; v != want {
+			t.Errorf("visibility%d = %v, want %v", k, v, want)
+		}
 	}
 	// Gust and precipitation of the hour starting at t are in the next entry.
 	if g := out[mutT0].Gust; g != 20 {

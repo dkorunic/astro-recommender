@@ -520,8 +520,9 @@ flowchart LR
 
    | Input | Source | Effect |
    |---|---|---|
-   | Cloud | Open-Meteo | `1 − effective cover`; high cloud counts half |
-   | Dew spread | Open-Meteo | 4 → 1 °C: ×1 → ×0.7 |
+   | Cloud | Open-Meteo | `1 − effective cover`; high cloud counts in full |
+   | Dew spread | Open-Meteo | 4 → 1 °C: ×1 → ×0.7, then 1 → 0 °C (fog): → ×0 |
+   | Visibility | Open-Meteo | 5 → 1 km (mist to fog): ×1 → ×0 |
    | Gusts | Open-Meteo | 20 → 40 km/h: ×1 → ×0.5; capped at 3× mean wind, not below 20 km/h |
    | Rain | Open-Meteo | 0 → 0.1 mm/h: ×1 → ×0 |
    | Transparency | 7Timer | class 1 → 8: ×1 → ×0.5, only for hours without CAMS AOD |

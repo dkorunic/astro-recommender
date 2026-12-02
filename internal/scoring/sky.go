@@ -40,7 +40,7 @@ type Sky struct {
 	ExtAerosol   []float64       // its aerosol part, scaled as λ^-1.3
 	MoonLight    []atmos.Moon    // atmos.MoonLight per grid minute, dimmed by Eclipse
 	Eclipse      []astro.Eclipse // astro.LunarEclipse per grid minute; nil when the Moon misses the Earth's shadow all window
-	Quality      []float64       // clear-sky fraction x rain x dew x gust x transparency, 1 = perfect
+	Quality      []float64       // clear-sky fraction x rain x dew x fog x gust x transparency, 1 = perfect
 	Covered      []bool          // per grid minute, the weather forecast's own hour (else fillGaps' mean); nil in a hand-built Sky = all
 	Temp         []float64       // air temperature per grid minute, °C: the forecast's, its mean where it has none, nightTemp without one
 	Seeing       []float64       // zenith seeing per grid minute, FWHM arcsec at 500 nm: the upper-air estimate, else 7Timer's, else typicalSeeing
@@ -374,10 +374,17 @@ func BuildSky(cfg *config.Config, f Forecast, start, end time.Time) Sky {
 		// gust capped against that hour's wind as the forecast table shows it.
 		if h, at, ok := s.hoursAt(t); ok {
 			// ponytail: guessed ramps; dew (spread 4 -> 1 °C) and gusts (20 -> 40 km/h)
-			// cost up to 30% and 50% of usable frames; rain (0 -> RainGate mm
-			// in the hour) all of them, whatever the cloud layers say. Like cloud it
-			// weighs the score only: FOTO and the observable runs are geometric.
-			sky[i] = (1 - at.Cloud/100) * ramp(at.Temp-at.DewPoint, 4, 1, 0.7) * ramp(Gust(h.Gust, h.Wind), gustFree, 40, 0.5)
+			// cost up to 30% and 50% of usable frames; saturated air (spread
+			// 1 -> 0 °C), fog, and visibility (fogClear -> fogBad m), and rain
+			// (0 -> RainGate mm in the hour) all of them, whatever the cloud
+			// layers say. Like cloud they weigh the score only: FOTO and the
+			// observable runs are geometric.
+			spread := at.Temp - at.DewPoint
+			sky[i] = (1 - at.Cloud/100) * ramp(spread, 4, 1, 0.7) * ramp(spread, 1, 0, 0) *
+				ramp(Gust(h.Gust, h.Wind), gustFree, 40, 0.5)
+			if at.Visibility > 0 { // 0 (unknown) does not gate
+				sky[i] *= ramp(at.Visibility, fogClear, fogBad, 0)
+			}
 			s.Temp[i] = at.Temp
 			if h.Precip > 0 { // NaN (unknown) does not gate
 				sky[i] *= ramp(h.Precip, 0, weather.RainGate, 0)
@@ -453,6 +460,15 @@ func fillGaps(what string, v []float64, ok []bool, fetched bool, window time.Dur
 // makes 30-50 km/h gusts in a 5-10 km/h breeze.
 // ponytail: one factor for every site; measured gusts would calibrate it.
 const maxGustFactor = 3
+
+// fogClear and fogBad bound the visibility ramp, m: mist (WMO, under 5 km)
+// starts to cost frames, fog (under 1 km) all of them.
+// ponytail: model visibility is weak on radiation fog; the saturation ramp
+// on the dew-point spread is the other half of the fog test.
+const (
+	fogClear = 5000
+	fogBad   = 1000
+)
 
 // gustFree is the gust below which the sky factor loses nothing.
 const gustFree = 20

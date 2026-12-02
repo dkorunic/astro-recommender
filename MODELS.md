@@ -364,21 +364,23 @@ Linear **ramp**, 1 at `good`, `floor` at `bad`:
 \text{ramp}(v;\ \text{good},\text{bad},\text{floor}) = 1 - \text{clamp}_{[0,1]}\!\Big(\frac{v-\text{good}}{\text{bad}-\text{good}}\Big)(1-\text{floor})
 ```
 
-**Effective cloud** (Open-Meteo), layers overlapping randomly, high cirrus at half:
+**Effective cloud** (Open-Meteo), layers overlapping randomly, high cloud at full weight:
 
 ```math
-C = 1 - (1 - c_\text{low})(1 - c_\text{mid})(1 - c_\text{high}/2)
+C = 1 - (1 - c_\text{low})(1 - c_\text{mid})(1 - c_\text{high})
 ```
 
 ```math
 Q = (1 - C)\cdot
 \underbrace{\text{ramp}(T - T_d;\,4,1,0.7)}_{\text{dew risk}}\cdot
+\underbrace{\text{ramp}(T - T_d;\,1,0,0)\cdot\text{ramp}(\text{vis};\,5,1,0)}_{\text{fog, vis in km}}\cdot
 \underbrace{\text{ramp}(\text{gust};\,20,40,0.5)}_{\text{km/h}}\cdot
 \underbrace{\text{ramp}(\text{precip};\,0,0.1,0)}_{\text{mm/h}}\cdot
 \underbrace{\text{ramp}(\text{transp};\,1,8,0.5)}_{\text{7Timer}}
 ```
 
 - **Gust** counts at most 3× the hour's mean wind, a cap never below 20 km/h (`Gust`); mountain grid points forecast 5–10×.
+- **Fog**: saturated air (dew-point spread under 1 °C) or forecast visibility under 5 km (WMO mist; fog under 1 km). Model visibility misses much radiation fog, hence the spread too; unknown visibility does nothing.
 - **Rain**: unknown does nothing. Open-Meteo's gusts and precipitation are over the preceding hour, so each hour reads the next entry. Cloud, temperature, dew, wind and seeing come from the nearest hour.
 - **Transparency**: [7Timer!][7timer] (3-hourly, about 3 days), only for hours without CAMS AOD, whose haze the extinction already charges.
 - **Other models** (display only): GFS (`gfs_seamless`) and ECMWF IFS 0.25 (`ecmwf_ifs025`) effective cloud by the same formula, beside `best_match` (a regional model where one covers the hour: over central Europe ICON-D2 for two days, then ICON-EU). An hour where one differs by 40 points or more, both rounded to the percent shown, is flagged; the score keeps `best_match`.
@@ -817,9 +819,10 @@ The project's own judgment, not measurements:
 | Zodiacal and galactic light off the zenith | their excess E dimmed by extinction alone (the whole column: E is tabulated above the atmosphere), outside K&S's X_s | light from beyond the atmosphere is not brightened by a longer path through glowing air; the share the configured zenith includes stays in K&S's term, as they fitted it |
 | Galactic light in V | blue^0.45 · red^0.55 | 550 nm between Pioneer's 440 and 640 nm bands by wavelength, in log brightness |
 | Ozone in a filter band | the 550 nm value | within 0.02 mag/airmass at every nebula line |
-| High cloud weight | ½ | thin cirrus dims rather than blocks |
+| High cloud weight | 1 | thin cirrus passes light but scatters the Moon's and the towns' into the field: no deep-sky contrast |
 | Model disagreement flag | 40 points of effective cloud | clear against mostly cloudy; smaller gaps are the models' usual scatter |
 | Dew ramp | spread 4 → 1 °C, × 1 → 0.7 | dew on optics ends sessions |
+| Fog ramps | spread 1 → 0 °C and visibility 5 → 1 km, × 1 → 0 | saturated air and mist leave no contrast; WMO's mist and fog limits |
 | Gust ramp | 20 → 40 km/h, × 1 → 0.5, gusts at most 3× the mean wind, not capped below 20 km/h | shaken frames get discarded; mountain grid points' gusts run 5–10× the wind |
 | Rain gate | 0 → 0.1 mm/h, × 1 → 0 | nobody images in rain |
 | Washed-out night | no 60 minutes in a row at Q ≥ 0.2 with zenith seeing < 4″ | a fifth of a clear sky is no imaging, nor are 4″ stars at the Origin's 1.2″/px, nor a half-hour gap in the cloud; the forecast table still shows the night, with the hour after the window when its last half hour reads it |

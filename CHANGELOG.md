@@ -5,6 +5,16 @@ commits since the previous tag. Version numbers skip where no tag was cut
 (v0.6–v0.7, v0.10–v0.12, v0.15–v0.17). See [MODELS.md](MODELS.md) for the
 formulas behind the model changes.
 
+## [v0.27.0] — 2026-12-02
+
+### Changed
+- High cloud counts at full weight in the effective cloud cover, not half:
+  cirrus leaves no deep-sky contrast. Rankings and washouts move on nights
+  with high cloud; GFS/ECMWF's cloud beside the forecast uses the same formula.
+- Fog takes the weather factor to 0: saturated air (dew-point spread 1 → 0 °C,
+  below the dew ramp's ×0.7) and Open-Meteo's forecast visibility (5 → 1 km,
+  mist to fog). Before, a saturated night kept 70% of its clear-sky weight.
+
 ## [v0.26.1] — 2026-11-27
 
 ### Dependencies
@@ -704,6 +714,7 @@ LDN, OpenNGC, OpenIC) for tonight's astronomical night. Features:
 - a greedy night plan (`-plan`)
 - an offline time-zone lookup and reverse geocoding
 
+[v0.27.0]: https://github.com/dkorunic/astro-recommender/compare/v0.26.1...v0.27.0
 [v0.26.1]: https://github.com/dkorunic/astro-recommender/compare/v0.26.0...v0.26.1
 [v0.26.0]: https://github.com/dkorunic/astro-recommender/compare/v0.25.1...v0.26.0
 [v0.25.1]: https://github.com/dkorunic/astro-recommender/compare/v0.25.0...v0.25.1
