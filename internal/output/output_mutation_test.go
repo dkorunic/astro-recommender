@@ -475,6 +475,37 @@ func TestMutWeatherModels(t *testing.T) {
 	}
 }
 
+// The ensemble's fog chance joins DEW SPREAD from weather.FogShown, red
+// from weather.FogLikely, painted once, and JSON carries it as is.
+func TestMutWeatherFog(t *testing.T) {
+	cfg, s := mutSky(t)
+	h0 := s.Start.Truncate(time.Hour).Unix()
+	s.Weather = map[int64]weather.HourWeather{
+		h0: {Cloud: 10, Temp: 5, DewPoint: 4, Wind: 8, Gust: 15}, h0 + 3600: {Cloud: 10, Temp: 5, DewPoint: 4, Wind: 8, Gust: 15},
+	}
+	s.Fog = map[int64]float64{h0: 86.3, h0 + 3600: 29.4}
+	mutColor(t, false)
+	out := mutCapture(t, func() { Weather(cfg, s) })
+	lines := mutTable(t, out, "Forecast")
+	if len(lines) < 3 || !strings.Contains(lines[1], "1.0°C fog 86%") || strings.Contains(lines[2], "fog") {
+		t.Errorf("fog cell:\n%s", out)
+	}
+	mutColor(t, true)
+	colored := mutCapture(t, func() { Weather(cfg, s) })
+	if mutStrip(colored) != out || !strings.Contains(colored, "\x1b[31m1.0°C fog 86%") {
+		t.Errorf("colored fog cell:\n%q", colored)
+	}
+	mutColor(t, false)
+	js := mutCapture(t, func() {
+		if err := JSON(cfg, s, "", nil, nil); err != nil {
+			t.Error(err)
+		}
+	})
+	if !strings.Contains(js, `"fogChance": 86.3`) || !strings.Contains(js, `"fogChance": 29.4`) {
+		t.Errorf("JSON fog:\n%s", js)
+	}
+}
+
 func TestMutPlanTable(t *testing.T) {
 	cfg, s := mutSky(t)
 	res := mutResults(s)

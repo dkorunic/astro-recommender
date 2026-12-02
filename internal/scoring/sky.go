@@ -27,6 +27,7 @@ type Sky struct {
 	Weather      map[int64]weather.HourWeather
 	Astro        map[int64]weather.AstroBlock
 	Models       map[int64]ModelCloud // weather.Models' cloud per unix hour; display only, nil when not fetched
+	Fog          map[int64]float64    // weather.FogChance per unix hour, %; display only, nil when not fetched
 	AOD          map[int64]float64    // aerosol optical depth at 550 nm per unix hour (CAMS)
 	Grid         []time.Time
 	LST          []float64 // local sidereal time per grid minute, degrees
@@ -64,6 +65,7 @@ type Forecast struct {
 	Weather   map[int64]weather.HourWeather
 	Astro     map[int64]weather.AstroBlock
 	Models    map[int64]ModelCloud
+	Fog       map[int64]float64
 	AOD       map[int64]float64
 	Elevation float64 // NaN if unknown
 	// AODElevation is the ground AOD's column stands on (CAMS's cell, by
@@ -145,6 +147,11 @@ func FetchForecast(ctx context.Context, cfg *config.Config, start, end time.Time
 			models[i], modelErrs[i] = weather.ModelCloud(ctx, m.Key, cfg.Lat, cfg.Lon, start, end)
 		})
 	}
+	var fog map[int64]float64
+	var fogErr error
+	wg.Go(func() {
+		fog, fogErr = weather.FogChance(ctx, cfg.Lat, cfg.Lon, start, end)
+	})
 	wg.Go(func() {
 		profile, profileErr = weather.Profile(ctx, cfg.Lat, cfg.Lon, start, end)
 	})
@@ -184,6 +191,10 @@ func FetchForecast(ctx context.Context, cfg *config.Config, start, end time.Time
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "warning: no %s cloud forecast to compare: %v\n", weather.Models[i].Label, err)
 			}
+		}
+		f.Fog = fog
+		if fogErr != nil {
+			fmt.Fprintln(os.Stderr, "warning: no ensemble fog chance:", fogErr)
 		}
 	}
 	if w := seeingWarning(f, profileErr, start, end); w != "" {
@@ -315,7 +326,7 @@ func eclipses(grid []time.Time, illum float64) []astro.Eclipse {
 // f; it does no I/O.
 func BuildSky(cfg *config.Config, f Forecast, start, end time.Time) Sky {
 	s := Sky{
-		Start: start, End: end, Weather: f.Weather, Astro: f.Astro, Models: f.Models, AOD: f.AOD, Elevation: f.Elevation, AODElevation: f.AODElevation,
+		Start: start, End: end, Weather: f.Weather, Astro: f.Astro, Models: f.Models, Fog: f.Fog, AOD: f.AOD, Elevation: f.Elevation, AODElevation: f.AODElevation,
 		Grid: make([]time.Time, 0, end.Sub(start)/time.Minute+1),
 	}
 	for t := start; t.Before(end); t = t.Add(time.Minute) {

@@ -224,6 +224,9 @@ func JSON(cfg *config.Config, s *scoring.Sky, place string, slots []plan.Slot, r
 			hour["cloud"], hour["low"], hour["mid"], hour["high"] = h.Cloud, h.Low, h.Mid, h.High
 			modelClouds(hour, s, t)
 			hour["dewSpread"] = h.Temp - h.DewPoint
+			if f, ok := s.Fog[t.Unix()]; ok {
+				hour["fogChance"] = f
+			}
 			if own {
 				hour["wind"] = h.Wind
 				gustRain(hour, h)

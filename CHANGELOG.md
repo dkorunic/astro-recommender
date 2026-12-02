@@ -5,6 +5,16 @@ commits since the previous tag. Version numbers skip where no tag was cut
 (v0.6–v0.7, v0.10–v0.12, v0.15–v0.17). See [MODELS.md](MODELS.md) for the
 formulas behind the model changes.
 
+## [v0.28.0] — 2026-12-02
+
+### Added
+- Fog chance from the ECMWF ensemble: the share of its 51 members at 2 m
+  relative humidity 95% or above per hour, shown in the forecast table's
+  DEW SPREAD cell from 30% (`1.9°C fog 59%`, red from 50%), JSON
+  `forecast[].fogChance`, and "fog" in the terminal view's and browser's
+  weather lists from 50%. Display only: the score keeps `best_match`, whose
+  single run misses shallow radiation fog the ensemble's spread catches.
+
 ## [v0.27.0] — 2026-12-02
 
 ### Changed
@@ -714,6 +724,7 @@ LDN, OpenNGC, OpenIC) for tonight's astronomical night. Features:
 - a greedy night plan (`-plan`)
 - an offline time-zone lookup and reverse geocoding
 
+[v0.28.0]: https://github.com/dkorunic/astro-recommender/compare/v0.27.0...v0.28.0
 [v0.27.0]: https://github.com/dkorunic/astro-recommender/compare/v0.26.1...v0.27.0
 [v0.26.1]: https://github.com/dkorunic/astro-recommender/compare/v0.26.0...v0.26.1
 [v0.26.0]: https://github.com/dkorunic/astro-recommender/compare/v0.25.1...v0.26.0

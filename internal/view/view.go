@@ -52,6 +52,8 @@ type WxHour struct {
 	Rain  bool    `json:"rain"`
 	// Disagree: another of weather.Models differs by weather.Disagree points.
 	Disagree bool `json:"disagree,omitempty"`
+	// Fog: weather.FogLikely of the ECMWF ensemble's members near saturation.
+	Fog bool `json:"fog,omitempty"`
 }
 
 // Card is what a result card shows beyond its curve: the target table's
@@ -130,6 +132,7 @@ func Build(cfg *config.Config, s *scoring.Sky, place string, results []scoring.R
 		if h, ok := s.Weather[t.Unix()]; ok {
 			doc.Wx = append(doc.Wx, WxHour{
 				T: t.Unix(), Cloud: math.Round(h.Cloud), Rain: h.Precip >= weather.RainShown, Disagree: s.Disagrees(t),
+				Fog: math.Round(s.Fog[t.Unix()]) >= weather.FogLikely,
 			})
 		}
 	}

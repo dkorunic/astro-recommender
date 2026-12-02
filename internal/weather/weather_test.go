@@ -669,3 +669,33 @@ func TestModelCloud(t *testing.T) {
 		t.Errorf("cloud = %v, want {0: 75, 7200: 0}", got)
 	}
 }
+
+// TestFogShare pins the ensemble's fog chance: members at FogRH or above
+// over those known, an hour with fewer than half known or with nonsense
+// values left out, and the time series required.
+func TestFogShare(t *testing.T) {
+	block := map[string]json.RawMessage{
+		"time":                          json.RawMessage(`[0, 3600, 7200]`),
+		"relative_humidity_2m":          json.RawMessage(`[96, 80, null]`),
+		"relative_humidity_2m_member01": json.RawMessage(`[95, 99, null]`),
+		"relative_humidity_2m_member02": json.RawMessage(`[90, 120, 97]`),
+		"relative_humidity_2m_member03": json.RawMessage(`[null, 70, null]`),
+		"temperature_2m":                json.RawMessage(`[1, 1, 1]`),
+	}
+	got, err := fogShare(block)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[int64]float64{0: 200.0 / 3, 3600: 100.0 / 3} // 7200: one of four known
+	if len(got) != len(want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	for k, v := range want {
+		if math.Abs(got[k]-v) > 1e-9 {
+			t.Errorf("hour %d: got %v, want %v", k, got[k], v)
+		}
+	}
+	if _, err := fogShare(map[string]json.RawMessage{}); err == nil {
+		t.Error("no time series: want an error")
+	}
+}

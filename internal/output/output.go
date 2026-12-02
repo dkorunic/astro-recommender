@@ -308,8 +308,7 @@ func weatherTable(cfg *config.Config, s *scoring.Sky, models bool) string {
 				cloud = paint("31", fmt.Sprintf("%.0f%% %.1fmm", h.Cloud, h.Precip))
 			}
 			layers = paint("39", fmt.Sprintf("%.0f/%.0f/%.0f%%", h.Low, h.Mid, h.High))
-			spread := h.Temp - h.DewPoint // < 2-3 °C: dew on the optics
-			dew = paint(scale(spread, 4, 2), fmt.Sprintf("%.1f°C", spread))
+			dew = dewCell(s, t, h)
 			// The gust scored: past the cap the forecast's is the model's, marked ~.
 			g, mark := scoring.Gust(h.Gust, h.Wind), ""
 			if g < h.Gust {
@@ -338,6 +337,18 @@ func weatherTable(cfg *config.Config, s *scoring.Sky, models bool) string {
 	w.Flush()
 
 	return buf.String()
+}
+
+// dewCell is the DEW SPREAD cell: the spread (< 2-3 °C: dew on the optics),
+// with the ensemble's fog chance from weather.FogShown, then painted by it:
+// yellow, red from weather.FogLikely.
+func dewCell(s *scoring.Sky, t time.Time, h weather.HourWeather) string {
+	spread := h.Temp - h.DewPoint
+	if f, ok := s.Fog[t.Unix()]; ok && math.Round(f) >= weather.FogShown {
+		return paint(scale(f, weather.FogShown-1, weather.FogLikely), fmt.Sprintf("%.1f°C fog %.0f%%", spread, f))
+	}
+
+	return paint(scale(spread, 4, 2), fmt.Sprintf("%.1f°C", spread))
 }
 
 // modelsCell is the GFS/ECMWF cell: each model's cloud cover at hour t, in
@@ -1142,7 +1153,7 @@ var weatherColumns = []column{
 	{"TRANSP", "7Timer transparency, 1 best to 8 worst"},
 	{"EXT", "atmospheric extinction, mag per airmass"},
 	{"SEEING", "7Timer seeing (star FWHM); ~n\" estimated from the upper air"},
-	{"DEW SPREAD", "temperature minus dew point; dew forms below ~2-3 °C, fog near 0"},
+	{"DEW SPREAD", "temperature minus dew point; dew forms below ~2-3 °C, fog near 0; fog n%: ECMWF ensemble members near saturation (shown from 30%, red from 50%)"},
 	{"WIND/GUST", "mean wind / gusts, km/h; ~ capped at 3x the wind (not below 20), as scored"},
 }
 

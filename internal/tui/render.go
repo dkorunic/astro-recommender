@@ -266,8 +266,11 @@ func (m *model) weather(w, rows int) string {
 		}
 		clr := int(math.Round((100 - h.Cloud) / 100 * float64(bw)))
 		c, label := t.grade(h.Cloud, 30, 70), fmt.Sprintf("%3.0f%%", h.Cloud)
-		if h.Rain {
+		switch {
+		case h.Rain:
 			c, label = t.rain, "rain"
+		case h.Fog: // the ensemble's, a chance the bar's cloud does not show
+			c, label = t.poor, " fog"
 		}
 		mark := ""
 		if h.Disagree {

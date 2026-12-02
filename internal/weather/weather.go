@@ -371,6 +371,81 @@ func ModelCloud(ctx context.Context, model string, lat, lon float64, start, end 
 	return out, nil
 }
 
+// FogRH is the 2 m relative humidity (%) at which an ensemble member counts
+// as saturated: fog likely.
+const FogRH = 95
+
+// FogShown is the share of members (%) from which the tables show the fog
+// chance.
+const FogShown = 30
+
+// FogLikely is the share of members (%) from which the tables flag fog:
+// Parde et al. 2022's fog ensemble's 50% probability threshold.
+const FogLikely = 50
+
+// FogChance fetches the share (%) of ECMWF ENS members (51, 0.25°, 15 days)
+// at FogRH or above per unix hour, for [start, end] as ModelCloud. Display
+// only: one deterministic run's humidity, which Forecast scores, misses
+// radiation fog the ensemble's spread catches (shallow, set by soil and
+// terrain the models smooth away).
+func FogChance(ctx context.Context, lat, lon float64, start, end time.Time) (map[int64]float64, error) {
+	url := fmt.Sprintf("https://ensemble-api.open-meteo.com/v1/ensemble?latitude=%.2f&longitude=%.2f&models=ecmwf_ifs025&hourly=relative_humidity_2m&timeformat=unixtime&timezone=UTC",
+		lat, lon)
+	var body struct {
+		Reason string                     `json:"reason"`
+		Hourly map[string]json.RawMessage `json:"hourly"`
+	}
+	if err := getRange(ctx, url, start, end.Add(time.Hour), &body); err != nil {
+		return nil, fmt.Errorf("%w: %w %s", errOpenMeteo, err, sanitize.Text(body.Reason))
+	}
+	out, err := fogShare(body.Hourly)
+	if err != nil {
+		return nil, err
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("%w: no ensemble humidity", errOpenMeteo)
+	}
+
+	return out, nil
+}
+
+// fogShare is the share (%) of the block's relative_humidity_2m series (the
+// control and each member) at FogRH or above per unix hour; an hour with
+// fewer than half the members known (a null or out of 0-100) is left out.
+func fogShare(block map[string]json.RawMessage) (map[int64]float64, error) {
+	var times []int64
+	if err := json.Unmarshal(block["time"], &times); err != nil {
+		return nil, fmt.Errorf("%w: time: %w", errOpenMeteo, err)
+	}
+	var members [][]*float64
+	for k, raw := range block {
+		if k != "relative_humidity_2m" && !strings.HasPrefix(k, "relative_humidity_2m_member") {
+			continue
+		}
+		var s []*float64
+		if json.Unmarshal(raw, &s) == nil {
+			members = append(members, s)
+		}
+	}
+	out := map[int64]float64{}
+	for i, t := range times {
+		known, wet := 0, 0
+		for _, s := range members {
+			if v, ok := at(s, i); ok && v >= 0 && v <= 100 {
+				known++
+				if v >= FogRH {
+					wet++
+				}
+			}
+		}
+		if known > 0 && 2*known >= len(members) {
+			out[t] = 100 * float64(wet) / float64(known)
+		}
+	}
+
+	return out, nil
+}
+
 // cloud is the block's effective cloud cover per unix hour, an hour with a
 // null or out-of-range layer left out: unknown, never clear.
 func (h *hourly) cloud() map[int64]float64 {
