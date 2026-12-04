@@ -103,6 +103,18 @@ type Night struct { // betteralign:ignore
 	Empty    string     `json:"empty,omitempty"` // output.EmptyText with no result: the limits to loosen
 	Targets  int        `json:"targets"`         // results scored, before -n
 	Sky      float64    `json:"zenith"`          // zenith mag/arcsec² as configured
+	Airport  *Airport   `json:"airport,omitempty"`
+}
+
+// Airport is the nearest airport's report (scoring.Sky.Airport), while the
+// night is near or under way.
+type Airport struct { // betteralign:ignore
+	Station string  `json:"station"`
+	KM      float64 `json:"km"`
+	T       int64   `json:"t"`
+	Low     bool    `json:"low"`
+	State   string  `json:"state"` // output.AirportState
+	Raw     string  `json:"raw"`
 }
 
 // Slot is one -plan block: its target's name and rank among the listed
@@ -140,6 +152,9 @@ func Build(cfg *config.Config, s *scoring.Sky, place string, results []scoring.R
 		Place: place, Lat: cfg.Lat, Lon: cfg.Lon, Twilight: cfg.Twilight, Dusk: s.Night[0].Unix(), Dawn: s.Night[1].Unix(),
 		End: s.End.Unix(), Illum: s.Illum, MoonSep: s.MoonSep, MoonLow: output.MoonFloor(cfg, s),
 		MoonUp: moonUp(cfg, s.Night[0], s.Night[1]), Washout: s.Washout(), Targets: len(results), Sky: cfg.ZenithMag(),
+	}
+	if a := s.Airport; a != nil {
+		doc.Night.Airport = &Airport{Station: a.Station, KM: math.Round(a.KM), T: a.Time.Unix(), Low: a.Low, State: output.AirportState(a), Raw: a.Raw}
 	}
 	if len(results) == 0 {
 		doc.Night.Empty = output.EmptyText(cfg, s)

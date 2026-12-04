@@ -83,6 +83,46 @@ func TestClearRuns(t *testing.T) {
 	}
 }
 
+// TestClearRunsAirport: a nearby airport's low cloud or fog holds the clear
+// stretches for weather.AirportHold after its report, and only then.
+func TestClearRunsAirport(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		airport *Airport
+		name    string
+		limits  Limits
+		want    time.Duration
+	}{
+		{name: "no airport", want: 8 * time.Hour, limits: testLimits},
+		{name: "nothing low", airport: &Airport{Station: "LDZA", Observed: testStart}, want: 8 * time.Hour, limits: testLimits},
+		{name: "low at the start: 6 h held", airport: &Airport{Station: "LDZA", Observed: testStart, Low: true, Reason: "OVC003"}, want: 2 * time.Hour, limits: testLimits},
+		{name: "low 3 h before the start", airport: &Airport{Station: "LDZA", Observed: testStart.Add(-3 * time.Hour), Low: true}, want: 5 * time.Hour, limits: testLimits},
+		{name: "low, ignored", airport: &Airport{Station: "LDZA", Observed: testStart, Low: true}, want: 8 * time.Hour, limits: Limits{Cloud: 10, Seeing: 2, Clear: 2 * time.Hour, IgnoreAirport: true}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			r := night(0, 0, 0, 0, 0, 0, 0, 0)
+			r.Airport = tc.airport
+			if got := longest(r.ClearRuns(tc.limits)).length(); got != tc.want {
+				t.Errorf("longest clear stretch %s, want %s", got, tc.want)
+			}
+		})
+	}
+
+	// Held past the window: no alert, and the verdict says why.
+	r := night(0, 0, 0, 0)
+	r.Targets = []Target{{Name: "M 31", Observable: seen(Span{r.Night.Start, r.Night.End})}}
+	r.Airport = &Airport{Station: "LDZA", Observed: testStart, Low: true, Reason: "FG VV001"}
+	if why := r.Verdict(testLimits, r.ClearRuns(testLimits)); !strings.Contains(why, "LDZA reports low cloud or fog: FG VV001") {
+		t.Errorf("verdict %q, want the airport named", why)
+	}
+	if msg := Message(r, testLimits, r.ClearRuns(testLimits), &Plain); !strings.Contains(msg, "LDZA 0 km") || !strings.Contains(msg, "low cloud or fog (FG VV001)") {
+		t.Errorf("message lacks the airport line:\n%s", msg)
+	}
+}
+
 func seen(spans ...Span) Observed { return Observed{Span: spans[0], Spans: spans} }
 
 func TestVerdict(t *testing.T) {
@@ -256,6 +296,7 @@ func TestReportDecodes(t *testing.T) {
 			start.Unix():                {Cloud: 5, Temp: 5, DewPoint: 1, Wind: 8, Gust: 12, Precip: 0, Seeing: 1.4},
 			start.Add(time.Hour).Unix(): {Cloud: 80, Temp: 5, DewPoint: 1, Wind: 8, Gust: 12, Precip: 0, Seeing: 1.4},
 		},
+		Airport: &weather.Airport{Station: "LDZA", KM: 10.94, Time: start, Low: true, Reason: "OVC003", Raw: "LDZA 152000Z OVC003"},
 	}
 	obs := make([]bool, 120)
 	for i := range 120 {
@@ -294,6 +335,9 @@ func TestReportDecodes(t *testing.T) {
 		!r.Night.Start.Equal(start) || !r.Night.End.Equal(end) || r.Moon.Illumination != 0.42 || len(r.Moon.Up) != 1 ||
 		r.Sky.ZenithMag == 0 || r.Sky.Bortle != 4 {
 		t.Errorf("header fields lost: %+v", r)
+	}
+	if a := r.Airport; a == nil || a.Station != "LDZA" || a.Distance != 10.9 || !a.Observed.Equal(start) || !a.Low || a.Reason != "OVC003" {
+		t.Errorf("airport lost: %+v", r.Airport)
 	}
 	if len(r.Forecast) == 0 {
 		t.Fatal("no forecast")

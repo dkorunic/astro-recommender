@@ -243,10 +243,27 @@ func Header(cfg *config.Config, s *scoring.Sky, place string) {
 	}
 	skyDesc += ", extinction " + paint(scale(hi, 0.25, 0.4), extDesc) + " mag/airmass"
 	headerLine("Sky:     ", skyDesc+solarDesc(cfg, s))
+	if a := s.Airport; a != nil {
+		state := paint("32", AirportState(a))
+		if a.Low {
+			state = paint("31", AirportState(a))
+		}
+		headerLine("Airport: ", fmt.Sprintf("%s %.0f km, %s: %s", a.Station, a.KM, clock(s, a.Time.In(cfg.Loc)), state))
+	}
 	if f := filterDesc(cfg); f != "" {
 		headerLine("Filter:  ", f)
 	}
 	fmt.Println()
+}
+
+// AirportState is what the airport reports now, in words: low cloud or fog
+// with its groups, else nothing below the 5000 ft a METAR covers.
+func AirportState(a *weather.Airport) string {
+	if a.Low {
+		return "low cloud or fog now (" + a.Reason + ")"
+	}
+
+	return "nothing low now (none below 5000 ft)"
 }
 
 // headerIndent is where header values start, after the padded label.

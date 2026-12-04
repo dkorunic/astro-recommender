@@ -154,6 +154,7 @@ func parseOptions() (*options, error) {
 	flag.Float64Var(&o.limits.Cloud, "max-cloud", 10, "the most effective cloud cover in a clear minute, %")
 	flag.Float64Var(&o.limits.Seeing, "max-seeing", 2, "the worst seeing in a clear minute, arcseconds")
 	flag.DurationVar(&o.limits.Clear, "min-clear", 2*time.Hour, "the shortest unbroken clear stretch worth a message, in which a listed target must be observable")
+	flag.BoolVar(&o.limits.IgnoreAirport, "ignore-airport", false, "count clear stretches within 6 h of a nearby airport's report of low cloud or fog")
 	flag.Usage = usage
 	flag.Parse()
 

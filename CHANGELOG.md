@@ -5,6 +5,22 @@ commits since the previous tag. Version numbers skip where no tag was cut
 (v0.6–v0.7, v0.10–v0.12, v0.15–v0.17). See [MODELS.md](MODELS.md) for the
 formulas behind the model changes.
 
+## [Unreleased]
+
+### Added
+- The nearest airport's METAR within 20 km, from an hour before dusk to
+  dawn: the header's `Airport:` line (`LDZA 11 km, 18:30: low cloud or fog
+  now (OVC003)`), JSON `airport`, the terminal view's and browser's Tonight
+  panel. Low is broken or overcast cloud below 5000 ft, a hidden sky, fog or
+  visibility under 1 km. Display only; the browser fetches it through the
+  Worker's new `/metar` route. Skipped with `-no-weather`.
+- `astro-notify` holds clear stretches for 6 h after a nearby airport reports
+  low cloud or fog (at Zagreb it was still reported 6 h later in 85% of
+  winter cases, 93% for fog; the models matched the station 67% of the
+  time), adds the
+  report to the message, and names the station in its reason for not
+  sending; `-ignore-airport` turns the hold off.
+
 ## [v0.28.0] — 2026-12-02
 
 ### Added

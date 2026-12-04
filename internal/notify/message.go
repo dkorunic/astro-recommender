@@ -264,6 +264,13 @@ func header(r *Report, l Limits, runs []ClearRun, st *Style, c times) string {
 	fmt.Fprintf(&b, "🗓 %s%s → %s\n", c.in(r.Night.Start).Format("Mon 2 Jan, "), c.of(r.Night.Start), c.in(r.Night.End).Format(clock+" MST"))
 	b.WriteString(clearText(r, l, runs, st, c))
 	b.WriteString(moonText(r, c))
+	if a := r.Airport; a != nil {
+		state := "nothing low (none below 5000 ft)"
+		if a.Low {
+			state = "low cloud or fog (" + a.Reason + ")"
+		}
+		fmt.Fprintf(&b, "✈️ %s %.0f km, %s: %s\n", st.esc(a.Station), a.Distance, c.of(a.Observed), st.esc(state))
+	}
 	fmt.Fprintf(&b, "🌌 Zenith %.2f mag/arcsec²", r.Sky.ZenithMag)
 	if r.Sky.Bortle > 0 {
 		fmt.Fprintf(&b, ", Bortle %d", r.Sky.Bortle)

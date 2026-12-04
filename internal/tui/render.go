@@ -196,6 +196,13 @@ func (m *model) leftPane(g geometry) string {
 	fact("Window", m.clock(d.Start)+"–"+m.clock(d.Night.End))
 	fact("Zenith", fmt.Sprintf("%.2f mag/″²", d.Night.Sky))
 	fact("Moon ≥", fmt.Sprintf("%.0f° away%s", d.Night.MoonSep, d.Night.MoonLow))
+	if a := d.Night.Airport; a != nil { // short: the panel is 28 columns and 11 lines
+		state := strong.Render(a.Station + " nothing low")
+		if a.Low {
+			state = t.style(t.poor).Render(a.Station + " low cloud/fog")
+		}
+		fmt.Fprintf(&b, "%s %s\n", muted.Render(fmt.Sprintf("%-8s", "Airport")), state)
+	}
 	tonight := t.panel("TONIGHT", strings.TrimRight(b.String(), "\n"), leftW, min(11, g.body))
 	rest := g.body - lipgloss.Height(tonight)
 	panes := []string{tonight}

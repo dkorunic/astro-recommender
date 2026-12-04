@@ -27,6 +27,7 @@ import (
 	"github.com/dkorunic/astro-recommender/internal/scoring"
 	"github.com/dkorunic/astro-recommender/internal/solar"
 	"github.com/dkorunic/astro-recommender/internal/sqm"
+	"github.com/dkorunic/astro-recommender/internal/weather"
 )
 
 func main() {
@@ -186,7 +187,18 @@ func compute(ctx context.Context, cfg config.Config, targets []catalog.Target, s
 		sqmSource  string
 		solarSFU   float64
 		solarBasis string
+		airport    *weather.Airport
 	)
+	// The nearest airport's report says what the sky is now, so only for a
+	// night that is under way or starts within the hour.
+	if wall := time.Now(); !cfg.NoWeather && !wall.Before(duskT.Add(-time.Hour)) && wall.Before(dawnT) {
+		wg.Go(func() {
+			var err error
+			if airport, err = weather.NearestAirport(ctx, cfg.Lat, cfg.Lon, wall); err != nil {
+				warn(ctx, "warning: no airport report:", err)
+			}
+		})
+	}
 	wg.Go(func() { forecast = scoring.FetchForecast(ctx, &cfg, start, end, ses.site) })
 	// An explicit -sqm or -bortle (even 0) wins; the lookup needs a key.
 	if key := sqm.Key(); key != "" && !cfg.NoSQM && !cfg.SkySet {
@@ -244,7 +256,7 @@ func compute(ctx context.Context, cfg config.Config, targets []catalog.Target, s
 	cfg.SolarFlux, cfg.SolarBasis = solarSFU, solarBasis
 
 	s := scoring.BuildSky(&cfg, forecast, start, end)
-	s.Night = [2]time.Time{duskT, dawnT}
+	s.Night, s.Airport = [2]time.Time{duskT, dawnT}, airport
 	cometList := cometEls.Targets(s.Grid, cfg.CometMag, cometSeen)
 	s.Comets, s.CometsLost = len(cometList), cometErr != nil
 	// A new slice: appending to targets could write into the caller's.

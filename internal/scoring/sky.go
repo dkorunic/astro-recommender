@@ -28,6 +28,7 @@ type Sky struct {
 	Astro        map[int64]weather.AstroBlock
 	Models       map[int64]ModelCloud // weather.Models' cloud per unix hour; display only, nil when not fetched
 	Fog          map[int64]float64    // weather.FogChance per unix hour, %; display only, nil when not fetched
+	Airport      *weather.Airport     // the nearest airport's report while the night is near or under way; display only, nil otherwise
 	AOD          map[int64]float64    // aerosol optical depth at 550 nm per unix hour (CAMS)
 	Grid         []time.Time
 	LST          []float64 // local sidereal time per grid minute, degrees

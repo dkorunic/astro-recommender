@@ -26,7 +26,8 @@ type report struct { // betteralign:ignore
 	Window   window           `json:"window"`
 	Moon     moon             `json:"moon"`
 	Sky      sky              `json:"sky"`
-	Frame    *frame           `json:"frame,omitempty"` // with framing only
+	Airport  *airport         `json:"airport,omitempty"` // only while the night is near or under way
+	Frame    *frame           `json:"frame,omitempty"`   // with framing only
 	Forecast []map[string]any `json:"forecast,omitempty"`
 	// Conditions is the forecast as the night's minutes read it, joined where
 	// nothing changes: what the score used, unlike Forecast's hours.
@@ -69,6 +70,18 @@ type eclipse struct { // betteralign:ignore
 	Penumbral *span `json:"penumbral,omitempty"`
 	Umbral    *span `json:"umbral,omitempty"`
 	Total     *span `json:"total,omitempty"`
+}
+
+// airport is the nearest airport's METAR (weather.Airport): low is broken or
+// overcast cloud below 5000 ft, sky obscured or fog; it sees nothing higher.
+type airport struct { // betteralign:ignore
+	Station  string    `json:"station"`
+	Name     string    `json:"name,omitempty"`
+	Distance float64   `json:"distanceKm"`
+	Observed time.Time `json:"observed"`
+	Low      bool      `json:"low"`
+	Reason   string    `json:"reason,omitempty"` // the groups that make it low
+	Raw      string    `json:"raw"`
 }
 
 type sky struct { // betteralign:ignore
@@ -185,6 +198,9 @@ func JSON(cfg *config.Config, s *scoring.Sky, place string, slots []plan.Slot, r
 	}
 	if cfg.SolarFlux > 0 {
 		r.Sky.AirglowMag = airglowMag(s)
+	}
+	if a := s.Airport; a != nil {
+		r.Airport = &airport{Station: a.Station, Name: a.Name, Distance: math.Round(a.KM*10) / 10, Observed: a.Time.In(cfg.Loc), Low: a.Low, Reason: a.Reason, Raw: a.Raw}
 	}
 	if cfg.SQM != 0 {
 		r.Sky.Bortle = atmos.BortleClass(cfg.SQM)

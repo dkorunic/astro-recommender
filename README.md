@@ -174,6 +174,8 @@ Narrow terminals drop columns in this order: STAR, RA+DEC, CON, UP, MAG, SB, SKY
 
 The forecast table's `GFS/ECMWF` column is those models' cloud cover beside `best_match`'s CLOUD, yellow where one differs by 40 points or more (JSON `forecast[].models`, `modelsDisagree`; a `*` in the terminal view's weather list (its title then says so), the percentage in yellow in the browser's); the score uses `best_match` alone. A terminal too narrow for it drops the column. The DEW SPREAD cell adds the fog chance from 30%: the share of the ECMWF ensemble's 51 members at 2 m humidity ≥ 95% (`1.9°C fog 59%`, red from 50%; JSON `forecast[].fogChance`; "fog" in the terminal view's and browser's weather lists from 50%), display only, since one run's humidity misses shallow radiation fog that the ensemble's spread shows.
 
+From an hour before dusk to dawn, the header's `Airport:` line gives the nearest airport's latest METAR within 20 km (at most 90 minutes old): `LDZA 11 km, 18:30: low cloud or fog now (OVC003)` in red, else `nothing low now (none below 5000 ft)` in green; JSON `airport`, the terminal view's and browser's Tonight panel. Low is broken or overcast cloud below 5000 ft, a hidden sky (`VV`), fog (`FG`, `FZFG`; not shallow or patchy fog) or visibility under 1 km. Display only: a METAR sees nothing above 5000 ft. In two winters at Zagreb, low cloud or fog reported at night was still reported 6 hours later in 85% of cases (93% for fog), and the report matched the station's later ones 81–90% of the time 1–6 hours ahead, against 67% for the forecast models ([MODELS.md](MODELS.md#weather)).
+
 **`-json`** prints one document: `location`, `window`, `moon`, `sky`, `frame`, `forecast`, `conditions` (the forecast as the scored minutes read it), `plan`, `targets`. Unknown values are omitted. A night with nothing to plan gives `{"message": "…", "targets": []}`. A target's `subs` holds `modest`, `good` and `best` (SNR 5, 10, 20), `max`, `sub`, `snrPerSub` and `panels`.
 
 **`-csv`** prints Telescopius's observing-list format, which [N.I.N.A.](https://nighttime-imaging.eu/)'s simple sequencer imports: the top `-n` targets, or with `-plan` the planned ones in order, at J2000. A mosaic is its centre only, and no camera angle is set; stderr names the mosaics and the targets that fit only with `-rotate`.
@@ -480,6 +482,7 @@ astro-notify -chat 12345678,@mychannel -discord-user 80351110224678912 -slack-ch
 | `-max-cloud` | `10` | Highest effective cloud cover in a clear minute, % |
 | `-max-seeing` | `2` | Worst seeing in a clear minute, arcseconds |
 | `-min-clear` | `2h` | Shortest clear stretch in which a listed target is observable; a shorter window needs the whole window, at least 30 minutes |
+| `-ignore-airport` | | Count clear stretches within 6 h of a nearby airport's report of low cloud or fog |
 | `-dry-run` | | Print every message style, send nothing; needs no token |
 
 ```sh
@@ -491,6 +494,7 @@ WEBHOOK_HEADERS='Authorization: Bearer eyJ...' astro-notify -webhook https://ha.
 Behaviour:
 
 - A minute is clear with known cloud and seeing within the limits and no rain; unknown rain counts as none.
+- Run from an hour before dusk, the report carries the nearest airport's METAR (the `Airport:` line above), and the message adds it. When it reports low cloud or fog, no minute within 6 hours of the report counts as clear, whatever the forecast says, and the reason for not sending names the station.
 - No qualifying stretch, or no night at all: nothing is sent, exit 0. A missing cloud or seeing forecast: exit 1.
 - Messages hold as many targets as fit: Telegram 4096 characters and 100 entities, Discord embed 4096, Slack 4000, webhook 4096 bytes.
 - Sends run concurrently under a 5-minute limit. A network error, 429 or 5xx is retried once; a `Retry-After` up to a minute is honoured. Any failed destination gives exit 1.
@@ -593,6 +597,7 @@ Limits: no sky chart, telescope control or observing log; no asteroids, variable
 |---|---|---|
 | Open-Meteo (weather, air quality) | coordinates rounded to 2 decimals (about 1 km) | `-no-weather` |
 | 7Timer | rounded coordinates | `-no-weather` |
+| NOAA Aviation Weather Center (airport reports), only from an hour before dusk to dawn | a box of ±20 km around the rounded coordinates | `-no-weather` |
 | OpenStreetMap Nominatim | rounded coordinates, suburb detail | `-no-geocode` |
 | DarkSkySites, only with `DARKSKYSITES_API_KEY` and no `-sqm`/`-bortle` | rounded coordinates | `-no-sqm` |
 | MPC, COBS (comets) | no location | `-no-comets` |
@@ -600,7 +605,7 @@ Limits: no sky chart, telescope control or observing log; no asteroids, variable
 
 The time zone lookup is offline. In the terminal view and browser, DSS2 pictures come from CDS, else from the tiles of ESA's mirror of the same survey (`skies.esac.esa.int`, resampled locally), else from NASA SkyView; they receive the object's position only.
 
-In the browser, requests go from your browser. 7Timer and DarkSkySites go through the site's Cloudflare Worker, which holds the DarkSkySites key. The form's values, including unrounded coordinates, stay in the address after the `#`, which browsers do not send to the site. The hosted page loads Cloudflare Web Analytics (no cookies), whose beacon (2026.10.1, checked November 2026) strips both the query string and the fragment from the addresses it reports; Cloudflare can change that script.
+In the browser, requests go from your browser. 7Timer, DarkSkySites and the airport reports go through the site's Cloudflare Worker, which holds the DarkSkySites key. The form's values, including unrounded coordinates, stay in the address after the `#`, which browsers do not send to the site. The hosted page loads Cloudflare Web Analytics (no cookies), whose beacon (2026.10.1, checked November 2026) strips both the query string and the fragment from the addresses it reports; Cloudflare can change that script.
 
 ## Credits
 

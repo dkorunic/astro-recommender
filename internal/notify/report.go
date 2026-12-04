@@ -43,9 +43,20 @@ type Report struct { // betteralign:ignore
 		ZenithMag float64 `json:"zenithMag"`
 		Bortle    int     `json:"bortle"`
 	} `json:"sky"`
+	Airport    *Airport    `json:"airport"` // only while the night is near or under way
 	Forecast   []Hour      `json:"forecast"`
 	Conditions []Condition `json:"conditions"`
 	Targets    []Target    `json:"targets"`
+}
+
+// Airport is the nearest airport's METAR: Low is broken or overcast cloud
+// below 5000 ft, a hidden sky or fog.
+type Airport struct { // betteralign:ignore
+	Station  string    `json:"station"`
+	Distance float64   `json:"distanceKm"`
+	Observed time.Time `json:"observed"`
+	Low      bool      `json:"low"`
+	Reason   string    `json:"reason"`
 }
 
 // Span is a stretch of time, its own UTC offset on each end.
@@ -104,6 +115,9 @@ type Observed struct {
 type Limits struct {
 	Cloud, Seeing float64 // the most cloud (%) and the worst seeing (arcseconds) in clear air
 	Clear         time.Duration
+	// IgnoreAirport keeps the stretches a nearby airport's report of low
+	// cloud or fog would cut (ClearRuns).
+	IgnoreAirport bool
 }
 
 // Validate rejects limits that could not mean anything: a NaN compares false
@@ -146,26 +160,28 @@ func (c *Condition) clear(l Limits) bool {
 		(c.Precip == nil || *c.Precip < weather.RainShown)
 }
 
-// ClearRuns is the window's unbroken clear stretches, in time order.
+// ClearRuns is the window's unbroken clear stretches, in time order. When a
+// nearby airport reports low cloud or fog, none counts before
+// weather.AirportHold past its report, whatever the forecast says: at
+// Zagreb over two winters it was still reported that long after in 85% of
+// cases.
 func (r *Report) ClearRuns(l Limits) []ClearRun {
-	var runs []ClearRun
-	open := false
-	for i := range r.Conditions {
-		c := &r.Conditions[i]
-		if !c.clear(l) {
-			open = false
-
-			continue
+	runs := r.forecastRuns(l)
+	if r.Airport == nil || !r.Airport.Low || l.IgnoreAirport {
+		return runs
+	}
+	held := r.Airport.Observed.Add(weather.AirportHold)
+	kept := runs[:0]
+	for _, c := range runs {
+		if c.From.Before(held) {
+			c.From = held
 		}
-		if !open {
-			runs = append(runs, ClearRun{Span: c.Span})
-			open = true
+		if c.From.Before(c.To) {
+			kept = append(kept, c)
 		}
-		run := &runs[len(runs)-1]
-		run.To, run.Cloud, run.Seeing = c.To, max(run.Cloud, *c.Cloud), max(run.Seeing, *c.Seeing)
 	}
 
-	return runs
+	return kept
 }
 
 // longest is the longest of the runs, the earliest of equals; the zero
@@ -196,7 +212,12 @@ func (r *Report) ForecastKnown() bool {
 func (r *Report) Verdict(l Limits, runs []ClearRun) string {
 	need := l.need(r)
 	if best := longest(runs); best.length() < need {
-		return fmt.Sprintf("longest clear stretch %s, under %s", best.length(), need)
+		why := fmt.Sprintf("longest clear stretch %s, under %s", best.length(), need)
+		if a := r.Airport; a != nil && a.Low && !l.IgnoreAirport {
+			why += fmt.Sprintf(" (%s reports low cloud or fog: %s)", a.Station, a.Reason)
+		}
+
+		return why
 	}
 	if !r.observableInClear(runs, need) {
 		return fmt.Sprintf("no target observable for %s of a clear stretch", need)
@@ -236,4 +257,26 @@ func (r *Report) observableInClear(runs []ClearRun, need time.Duration) bool {
 	}
 
 	return false
+}
+
+// forecastRuns is ClearRuns from the forecast alone.
+func (r *Report) forecastRuns(l Limits) []ClearRun {
+	var runs []ClearRun
+	open := false
+	for i := range r.Conditions {
+		c := &r.Conditions[i]
+		if !c.clear(l) {
+			open = false
+
+			continue
+		}
+		if !open {
+			runs = append(runs, ClearRun{Span: c.Span})
+			open = true
+		}
+		run := &runs[len(runs)-1]
+		run.To, run.Cloud, run.Seeing = c.To, max(run.Cloud, *c.Cloud), max(run.Seeing, *c.Seeing)
+	}
+
+	return runs
 }
