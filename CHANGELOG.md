@@ -5,6 +5,16 @@ commits since the previous tag. Version numbers skip where no tag was cut
 (v0.6–v0.7, v0.10–v0.12, v0.15–v0.17). See [MODELS.md](MODELS.md) for the
 formulas behind the model changes.
 
+## [Unreleased]
+
+### Added
+- Clear chance from the ECMWF ensemble: the share of its 51 members at
+  30% effective cloud or less (high cloud at full weight, as CLOUD), from the same
+  request as the fog chance. The forecast table's `ENS CLEAR` column after
+  CLOUD (dropped after `GFS/ECMWF` on a narrow terminal), JSON
+  `forecast[].clearChance`, the browser's weather bar tooltip. Display only:
+  it says how sure one run's CLOUD is.
+
 ## [v0.29.0] — 2026-12-04
 
 ### Added

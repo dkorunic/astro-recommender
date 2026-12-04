@@ -27,7 +27,8 @@ type Sky struct {
 	Weather      map[int64]weather.HourWeather
 	Astro        map[int64]weather.AstroBlock
 	Models       map[int64]ModelCloud // weather.Models' cloud per unix hour; display only, nil when not fetched
-	Fog          map[int64]float64    // weather.FogChance per unix hour, %; display only, nil when not fetched
+	Fog          map[int64]float64    // weather.Ensemble's fog chance per unix hour, %; display only, nil when not fetched
+	Clear        map[int64]float64    // weather.Ensemble's clear chance per unix hour, %; display only, nil when not fetched
 	Airport      *weather.Airport     // the nearest airport's report while the night is near or under way; display only, nil otherwise
 	AOD          map[int64]float64    // aerosol optical depth at 550 nm per unix hour (CAMS)
 	Grid         []time.Time
@@ -67,6 +68,7 @@ type Forecast struct {
 	Astro     map[int64]weather.AstroBlock
 	Models    map[int64]ModelCloud
 	Fog       map[int64]float64
+	Clear     map[int64]float64
 	AOD       map[int64]float64
 	Elevation float64 // NaN if unknown
 	// AODElevation is the ground AOD's column stands on (CAMS's cell, by
@@ -148,10 +150,10 @@ func FetchForecast(ctx context.Context, cfg *config.Config, start, end time.Time
 			models[i], modelErrs[i] = weather.ModelCloud(ctx, m.Key, cfg.Lat, cfg.Lon, start, end)
 		})
 	}
-	var fog map[int64]float64
-	var fogErr error
+	var fog, clearSky map[int64]float64
+	var ensErr error
 	wg.Go(func() {
-		fog, fogErr = weather.FogChance(ctx, cfg.Lat, cfg.Lon, start, end)
+		fog, clearSky, ensErr = weather.Ensemble(ctx, cfg.Lat, cfg.Lon, start, end)
 	})
 	wg.Go(func() {
 		profile, profileErr = weather.Profile(ctx, cfg.Lat, cfg.Lon, start, end)
@@ -193,9 +195,9 @@ func FetchForecast(ctx context.Context, cfg *config.Config, start, end time.Time
 				fmt.Fprintf(os.Stderr, "warning: no %s cloud forecast to compare: %v\n", weather.Models[i].Label, err)
 			}
 		}
-		f.Fog = fog
-		if fogErr != nil {
-			fmt.Fprintln(os.Stderr, "warning: no ensemble fog chance:", fogErr)
+		f.Fog, f.Clear = fog, clearSky
+		if ensErr != nil {
+			fmt.Fprintln(os.Stderr, "warning: no ensemble fog and clear chance:", ensErr)
 		}
 	}
 	if w := seeingWarning(f, profileErr, start, end); w != "" {
@@ -327,7 +329,7 @@ func eclipses(grid []time.Time, illum float64) []astro.Eclipse {
 // f; it does no I/O.
 func BuildSky(cfg *config.Config, f Forecast, start, end time.Time) Sky {
 	s := Sky{
-		Start: start, End: end, Weather: f.Weather, Astro: f.Astro, Models: f.Models, Fog: f.Fog, AOD: f.AOD, Elevation: f.Elevation, AODElevation: f.AODElevation,
+		Start: start, End: end, Weather: f.Weather, Astro: f.Astro, Models: f.Models, Fog: f.Fog, Clear: f.Clear, AOD: f.AOD, Elevation: f.Elevation, AODElevation: f.AODElevation,
 		Grid: make([]time.Time, 0, end.Sub(start)/time.Minute+1),
 	}
 	for t := start; t.Before(end); t = t.Add(time.Minute) {

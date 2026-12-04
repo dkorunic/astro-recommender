@@ -70,7 +70,7 @@ func mutZone(t *testing.T) *time.Location {
 func mutSky(t *testing.T) (*config.Config, *scoring.Sky) {
 	t.Helper()
 	// Results and Plan leave what they printed for the legend; start clean.
-	noTargets, emptyPlan, modelsShown = false, false, false
+	noTargets, emptyPlan, modelsShown, clearShown = false, false, false, false
 	loc := mutZone(t)
 	cfg := &config.Config{
 		Lat: 45.81, Lon: 15.98, Loc: loc, Twilight: "astronomical", ListName: "GaryImm", Top: 20,
@@ -472,6 +472,46 @@ func TestMutWeatherModels(t *testing.T) {
 	TermWidth = 40
 	if out := mutCapture(t, func() { Weather(cfg, s) }); strings.Contains(out, "GFS") || modelsShown {
 		t.Errorf("narrow terminal kept the models:\n%s", out)
+	}
+}
+
+// The ensemble's clear chance sits after CLOUD, before the models, green
+// from 70% and red to 30%, "-" for an unknown hour, in JSON as is, and
+// goes on a narrow terminal only after the models' column.
+func TestMutWeatherClear(t *testing.T) {
+	cfg, s := mutSky(t)
+	h0 := s.Start.Truncate(time.Hour).Unix()
+	s.Weather = map[int64]weather.HourWeather{h0: {Cloud: 10, Temp: 5, DewPoint: 1, Wind: 8, Gust: 15}, h0 + 3600: {Cloud: 60, Temp: 5, DewPoint: 1, Wind: 8, Gust: 15}}
+	s.Models = map[int64]scoring.ModelCloud{h0: {10, 10}}
+	s.Clear = map[int64]float64{h0: 80}
+	mutColor(t, false)
+	out := mutCapture(t, func() { Weather(cfg, s) })
+	lines := mutTable(t, out, "Forecast")
+	if !strings.HasPrefix(lines[0], "HOUR   CLOUD  ENS CLEAR  GFS/ECMWF") || !strings.Contains(lines[1], "10%    80%        10/10%") ||
+		!strings.Contains(lines[2], "60%    -  ") || !clearShown {
+		t.Errorf("clear column:\n%s", out)
+	}
+	mutColor(t, true)
+	if colored := mutCapture(t, func() { Weather(cfg, s) }); mutStrip(colored) != out || !strings.Contains(colored, "\x1b[32m80%") {
+		t.Errorf("colored clear column:\n%q", colored)
+	}
+	js := mutCapture(t, func() {
+		if err := JSON(cfg, s, "", nil, nil); err != nil {
+			t.Error(err)
+		}
+	})
+	if strings.Count(js, `"clearChance": 80`) != 1 || strings.Count(js, "clearChance") != 1 {
+		t.Errorf("JSON clear:\n%s", js)
+	}
+	mutColor(t, false)
+	defer func(w int) { TermWidth = w }(TermWidth)
+	TermWidth = tableWidth(weatherTable(cfg, s, false, true)) // fits once the models go
+	if out := mutCapture(t, func() { Weather(cfg, s) }); !strings.Contains(out, "ENS CLEAR") || strings.Contains(out, "GFS") || !clearShown || modelsShown {
+		t.Errorf("the models' column goes first:\n%s", out)
+	}
+	TermWidth = 40
+	if out := mutCapture(t, func() { Weather(cfg, s) }); strings.Contains(out, "ENS") || clearShown {
+		t.Errorf("narrow terminal kept the clear chance:\n%s", out)
 	}
 }
 

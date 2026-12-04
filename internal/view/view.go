@@ -47,9 +47,12 @@ type Doc struct { // betteralign:ignore
 // WxHour is one forecast hour within the window: cloud cover (%) and
 // whether it rains (from the weather table's threshold).
 type WxHour struct {
-	T     int64   `json:"t"`
-	Cloud float64 `json:"cloud"`
-	Rain  bool    `json:"rain"`
+	// Clear: the share (%) of the ECMWF ensemble's members at or
+	// under weather.ClearCloud; nil when unknown.
+	Clear *float64 `json:"clear,omitempty"`
+	T     int64    `json:"t"`
+	Cloud float64  `json:"cloud"`
+	Rain  bool     `json:"rain"`
 	// Disagree: another of weather.Models differs by weather.Disagree points.
 	Disagree bool `json:"disagree,omitempty"`
 	// Fog: weather.FogLikely of the ECMWF ensemble's members near saturation.
@@ -146,6 +149,9 @@ func Build(cfg *config.Config, s *scoring.Sky, place string, results []scoring.R
 				T: t.Unix(), Cloud: math.Round(h.Cloud), Rain: h.Precip >= weather.RainShown, Disagree: s.Disagrees(t),
 				Fog: math.Round(s.Fog[t.Unix()]) >= weather.FogLikely,
 			})
+			if c, ok := s.Clear[t.Unix()]; ok {
+				doc.Wx[len(doc.Wx)-1].Clear = new(math.Round(c))
+			}
 		}
 	}
 	doc.Night = Night{

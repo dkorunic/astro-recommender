@@ -699,3 +699,56 @@ func TestFogShare(t *testing.T) {
 		t.Error("no time series: want an error")
 	}
 }
+
+// TestClearShare pins the ensemble's clear chance: members whose layers,
+// combined as Forecast's (high cloud at full weight), stay under
+// ClearCloud, over those with all three layers known.
+func TestClearShare(t *testing.T) {
+	block := map[string]json.RawMessage{
+		"time":                      json.RawMessage(`[0, 3600]`),
+		"cloud_cover_low":           json.RawMessage(`[0, 0]`),
+		"cloud_cover_mid":           json.RawMessage(`[0, 0]`),
+		"cloud_cover_high":          json.RawMessage(`[10, 0]`),
+		"cloud_cover_low_member01":  json.RawMessage(`[0, null]`),
+		"cloud_cover_mid_member01":  json.RawMessage(`[0, 0]`),
+		"cloud_cover_high_member01": json.RawMessage(`[40, 0]`), // high alone: not clear
+		"cloud_cover_low_member02":  json.RawMessage(`[20, 0]`),
+		"cloud_cover_mid_member02":  json.RawMessage(`[20, 0]`), // 1 - 0.8^2 = 36%: not clear
+		"cloud_cover_high_member02": json.RawMessage(`[0, 0]`),
+		"cloud_cover_low_member03":  json.RawMessage(`[0, 0]`),
+		"cloud_cover_mid_member03":  json.RawMessage(`[0, 0]`),
+		"cloud_cover_high_member03": json.RawMessage(`[30, 0]`),    // 1 - (1 - 0.3) rounds above 0.3: as CLOUD's raw value, not clear
+		"relative_humidity_2m":      json.RawMessage(`[100, 100]`), // another variable: no member
+	}
+	got, err := clearShare(block)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[int64]float64{0: 25, 3600: 100} // 3600: member01 unknown, three of four known
+	if len(got) != len(want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	for k, v := range want {
+		if math.Abs(got[k]-v) > 1e-9 {
+			t.Errorf("hour %d: got %v, want %v", k, got[k], v)
+		}
+	}
+}
+
+// TestEnsembleShares: a share with no hour is nil, as not fetched, so the
+// forecast table shows no column of dashes for it; both empty is an error.
+func TestEnsembleShares(t *testing.T) {
+	block := map[string]json.RawMessage{
+		"time":                 json.RawMessage(`[0]`),
+		"relative_humidity_2m": json.RawMessage(`[99]`),
+		"cloud_cover_low":      json.RawMessage(`[null]`),
+	}
+	fog, clr, err := ensembleShares(block)
+	if err != nil || fog[0] != 100 || clr != nil {
+		t.Errorf("fog %v, clear %v (nil: %t), err %v", fog, clr, clr == nil, err)
+	}
+	delete(block, "relative_humidity_2m")
+	if _, _, err := ensembleShares(block); err == nil {
+		t.Error("no share: want an error")
+	}
+}

@@ -293,12 +293,18 @@ func Weather(cfg *config.Config, s *scoring.Sky) {
 	if !forecastFetched(s) {
 		return
 	}
-	// The table never shrinks otherwise: on a terminal too narrow for the
-	// models' column it goes, the rest kept whole.
-	table := weatherTable(cfg, s, s.Models != nil)
-	modelsShown = s.Models != nil
-	if modelsShown && TermWidth > 0 && tableWidth(table) > TermWidth {
-		table, modelsShown = weatherTable(cfg, s, false), false
+	// The table never shrinks otherwise: on a terminal too narrow for it
+	// the models' column goes, then the ensemble's, the rest kept whole.
+	modelsShown, clearShown = s.Models != nil, s.Clear != nil
+	table := weatherTable(cfg, s, modelsShown, clearShown)
+	for _, shown := range []*bool{&modelsShown, &clearShown} {
+		if TermWidth == 0 || tableWidth(table) <= TermWidth {
+			break
+		}
+		if *shown {
+			*shown = false
+			table = weatherTable(cfg, s, modelsShown, clearShown)
+		}
 	}
 	fmt.Println(paint("01", "Forecast"))
 	fmt.Print(table)
@@ -306,11 +312,11 @@ func Weather(cfg *config.Config, s *scoring.Sky) {
 }
 
 // weatherTable renders the forecast table, with the models' column when
-// models.
-func weatherTable(cfg *config.Config, s *scoring.Sky, models bool) string {
+// models and the ensemble's clear chance when clearSky.
+func weatherTable(cfg *config.Config, s *scoring.Sky, models, clearSky bool) string {
 	var buf bytes.Buffer
 	w := tabwriter.NewWriter(&buf, 0, 0, 2, ' ', 0)
-	row(w, "01", names(forecastColumns(models))...)
+	row(w, "01", names(forecastColumns(models, clearSky))...)
 	na := paint("39", "-")
 	for t := s.Start.Truncate(time.Hour); !t.After(s.LastHour()); t = t.Add(time.Hour) {
 		cloud, layers, dew, wind, transp, seeing, ext := na, na, na, na, na, na, na
@@ -346,6 +352,9 @@ func weatherTable(cfg *config.Config, s *scoring.Sky, models bool) string {
 			}
 		}
 		cells := []string{paint("39", clock(s, t.In(cfg.Loc))), cloud}
+		if clearSky {
+			cells = append(cells, clearCell(s, t))
+		}
 		if models {
 			cells = append(cells, modelsCell(s, t))
 		}
@@ -366,6 +375,17 @@ func dewCell(s *scoring.Sky, t time.Time, h weather.HourWeather) string {
 	}
 
 	return paint(scale(spread, 4, 2), fmt.Sprintf("%.1f°C", spread))
+}
+
+// clearCell is the ENS CLEAR cell: the share of ECMWF ensemble members
+// at or under weather.ClearCloud at hour t, green from 70%, red to 30%.
+func clearCell(s *scoring.Sky, t time.Time) string {
+	c, ok := s.Clear[t.Unix()]
+	if _, okW := s.Weather[t.Unix()]; !ok || !okW { // as CLOUD: nothing beside an unknown hour
+		return paint("39", "-")
+	}
+
+	return paint(scale(c, 70, 30), fmt.Sprintf("%.0f%%", c))
 }
 
 // modelsCell is the GFS/ECMWF cell: each model's cloud cover at hour t, in
@@ -390,19 +410,24 @@ func modelsCell(s *scoring.Sky, t time.Time) string {
 	return paint(clr, text)
 }
 
-// forecastColumns is weatherColumns with the models' column after CLOUD
-// when models.
-func forecastColumns(models bool) []column {
-	if !models {
-		return weatherColumns
+// forecastColumns is weatherColumns with, after CLOUD, the ensemble's
+// clear chance when clearSky and the models' column when models.
+func forecastColumns(models, clearSky bool) []column {
+	cols := slices.Clone(weatherColumns)
+	if models {
+		labels := make([]string, len(weather.Models))
+		for i, m := range weather.Models {
+			labels[i] = m.Label
+		}
+		c := column{strings.Join(labels, "/"), fmt.Sprintf("the same from those models; yellow where one differs from CLOUD by %d points or more", weather.Disagree)}
+		cols = slices.Insert(cols, 2, c)
 	}
-	labels := make([]string, len(weather.Models))
-	for i, m := range weather.Models {
-		labels[i] = m.Label
+	if clearSky {
+		c := column{"ENS CLEAR", fmt.Sprintf("ECMWF ensemble members at %d%% cloud or less: how sure CLOUD is", weather.ClearCloud)}
+		cols = slices.Insert(cols, 2, c)
 	}
-	c := column{strings.Join(labels, "/"), fmt.Sprintf("the same from those models; yellow where one differs from CLOUD by %d points or more", weather.Disagree)}
 
-	return slices.Insert(slices.Clone(weatherColumns), 2, c)
+	return cols
 }
 
 // ownHour reports that the minutes scored from forecast hour t's own values
@@ -925,10 +950,11 @@ const raColumn, decColumn, sizeColumn, typeColumn, peakColumn, starColumn = "RA"
 
 // dropped and planDropped hold the columns Results and Plan left out, and
 // noTargets and emptyPlan that they printed no table, so the legend leaves
-// those out too; modelsShown that Weather printed the models' column.
+// those out too; modelsShown and clearShown that Weather printed the
+// models' and the ensemble's clear columns.
 var (
-	dropped, planDropped              map[string]bool
-	noTargets, emptyPlan, modelsShown bool
+	dropped, planDropped                          map[string]bool
+	noTargets, emptyPlan, modelsShown, clearShown bool
 )
 
 // shortDesc truncates a description to width runes, the ellipsis included,
@@ -1250,7 +1276,7 @@ func Legend(cfg *config.Config, s *scoring.Sky, tableWidth int) {
 	}
 	var sections []section
 	if forecastFetched(s) {
-		sections = append(sections, section{"Forecast:", forecastColumns(modelsShown)})
+		sections = append(sections, section{"Forecast:", forecastColumns(modelsShown, clearShown)})
 	}
 	if cfg.Plan > 0 && !emptyPlan {
 		sections = append(sections, section{"Night plan:", columns(cfg, planColumns, planDropped)})

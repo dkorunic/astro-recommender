@@ -243,6 +243,9 @@ func JSON(cfg *config.Config, s *scoring.Sky, place string, slots []plan.Slot, r
 			if f, ok := s.Fog[t.Unix()]; ok {
 				hour["fogChance"] = f
 			}
+			if c, ok := s.Clear[t.Unix()]; ok {
+				hour["clearChance"] = c
+			}
 			if own {
 				hour["wind"] = h.Wind
 				gustRain(hour, h)

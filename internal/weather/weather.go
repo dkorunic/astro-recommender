@@ -383,63 +383,115 @@ const FogShown = 30
 // Parde et al. 2022's fog ensemble's 50% probability threshold.
 const FogLikely = 50
 
-// FogChance fetches the share (%) of ECMWF ENS members (51, 0.25°, 15 days)
-// at FogRH or above per unix hour, for [start, end] as ModelCloud. Display
-// only: one deterministic run's humidity, which Forecast scores, misses
-// radiation fog the ensemble's spread catches (shallow, set by soil and
-// terrain the models smooth away).
-func FogChance(ctx context.Context, lat, lon float64, start, end time.Time) (map[int64]float64, error) {
-	url := fmt.Sprintf("https://ensemble-api.open-meteo.com/v1/ensemble?latitude=%.2f&longitude=%.2f&models=ecmwf_ifs025&hourly=relative_humidity_2m&timeformat=unixtime&timezone=UTC",
+// ClearCloud is the effective cloud cover (%) at or under which an ensemble
+// member counts as clear: where the CLOUD column turns green.
+const ClearCloud = 30
+
+// Ensemble fetches (fog, clear), from one ECMWF ENS request (51 members, 0.25°, 15
+// days), per unix hour for [start, end] as ModelCloud, the share (%) of
+// members at FogRH or above (fog) and of those at or under ClearCloud effective
+// cloud cover (clear). Display only: one deterministic run, which Forecast
+// scores, misses radiation fog the ensemble's spread catches (shallow, set
+// by soil and terrain the models smooth away), and says nothing of how sure
+// its cloud is.
+func Ensemble(ctx context.Context, lat, lon float64, start, end time.Time) (map[int64]float64, map[int64]float64, error) {
+	url := fmt.Sprintf("https://ensemble-api.open-meteo.com/v1/ensemble?latitude=%.2f&longitude=%.2f&models=ecmwf_ifs025&hourly=relative_humidity_2m,cloud_cover_low,cloud_cover_mid,cloud_cover_high&timeformat=unixtime&timezone=UTC",
 		lat, lon)
 	var body struct {
 		Reason string                     `json:"reason"`
 		Hourly map[string]json.RawMessage `json:"hourly"`
 	}
 	if err := getRange(ctx, url, start, end.Add(time.Hour), &body); err != nil {
-		return nil, fmt.Errorf("%w: %w %s", errOpenMeteo, err, sanitize.Text(body.Reason))
-	}
-	out, err := fogShare(body.Hourly)
-	if err != nil {
-		return nil, err
-	}
-	if len(out) == 0 {
-		return nil, fmt.Errorf("%w: no ensemble humidity", errOpenMeteo)
+		return nil, nil, fmt.Errorf("%w: %w %s", errOpenMeteo, err, sanitize.Text(body.Reason))
 	}
 
-	return out, nil
+	return ensembleShares(body.Hourly)
 }
 
-// fogShare is the share (%) of the block's relative_humidity_2m series (the
-// control and each member) at FogRH or above per unix hour; an hour with
-// fewer than half the members known (a null or out of 0-100) is left out.
+// ensembleShares is Ensemble's pure part: an empty share is nil, as not
+// fetched, so no column of dashes shows for it; both empty is an error.
+func ensembleShares(block map[string]json.RawMessage) (map[int64]float64, map[int64]float64, error) {
+	fog, err := fogShare(block)
+	if err != nil {
+		return nil, nil, err
+	}
+	clearSky, err := clearShare(block)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(fog) == 0 {
+		fog = nil
+	}
+	if len(clearSky) == 0 {
+		clearSky = nil
+	}
+	if fog == nil && clearSky == nil {
+		return nil, nil, fmt.Errorf("%w: no ensemble data", errOpenMeteo)
+	}
+
+	return fog, clearSky, nil
+}
+
+// fogShare is the share (%) of members at FogRH or above per unix hour.
 func fogShare(block map[string]json.RawMessage) (map[int64]float64, error) {
+	return memberShare(block, []string{"relative_humidity_2m"}, func(v []float64) bool { return v[0] >= FogRH })
+}
+
+// clearShare is the share (%) of members at or under ClearCloud effective cloud
+// cover per unix hour, the layers combined as Forecast's.
+func clearShare(block map[string]json.RawMessage) (map[int64]float64, error) {
+	return memberShare(block, []string{"cloud_cover_low", "cloud_cover_mid", "cloud_cover_high"}, func(v []float64) bool {
+		return effective(v[0]/100, v[1]/100, v[2]/100) <= ClearCloud
+	})
+}
+
+// memberShare is the share (%) of the block's members (the control, keyed
+// by the variable alone, and each _memberNN) for which hit holds per unix
+// hour, given the member's value of each of vars; a member missing one (a
+// null or out of 0-100) is unknown that hour, and an hour with fewer than
+// half the members known is left out.
+func memberShare(block map[string]json.RawMessage, vars []string, hit func([]float64) bool) (map[int64]float64, error) {
 	var times []int64
 	if err := json.Unmarshal(block["time"], &times); err != nil {
 		return nil, fmt.Errorf("%w: time: %w", errOpenMeteo, err)
 	}
-	var members [][]*float64
+	members := map[string][][]*float64{} // member suffix -> one series per var
 	for k, raw := range block {
-		if k != "relative_humidity_2m" && !strings.HasPrefix(k, "relative_humidity_2m_member") {
-			continue
-		}
-		var s []*float64
-		if json.Unmarshal(raw, &s) == nil {
-			members = append(members, s)
+		for j, v := range vars {
+			suffix, ok := strings.CutPrefix(k, v)
+			if !ok || suffix != "" && !strings.HasPrefix(suffix, "_member") {
+				continue
+			}
+			var s []*float64
+			if json.Unmarshal(raw, &s) != nil {
+				continue
+			}
+			if members[suffix] == nil {
+				members[suffix] = make([][]*float64, len(vars))
+			}
+			members[suffix][j] = s
 		}
 	}
 	out := map[int64]float64{}
+	vals := make([]float64, len(vars))
 	for i, t := range times {
-		known, wet := 0, 0
-		for _, s := range members {
-			if v, ok := at(s, i); ok && v >= 0 && v <= 100 {
-				known++
-				if v >= FogRH {
-					wet++
+		known, yes := 0, 0
+	member:
+		for _, series := range members {
+			for j, s := range series {
+				v, ok := at(s, i)
+				if !ok || v < 0 || v > 100 {
+					continue member
 				}
+				vals[j] = v
+			}
+			known++
+			if hit(vals) {
+				yes++
 			}
 		}
 		if known > 0 && 2*known >= len(members) {
-			out[t] = 100 * float64(wet) / float64(known)
+			out[t] = 100 * float64(yes) / float64(known)
 		}
 	}
 
