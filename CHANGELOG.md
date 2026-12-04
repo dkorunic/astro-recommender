@@ -5,7 +5,7 @@ commits since the previous tag. Version numbers skip where no tag was cut
 (v0.6–v0.7, v0.10–v0.12, v0.15–v0.17). See [MODELS.md](MODELS.md) for the
 formulas behind the model changes.
 
-## [Unreleased]
+## [v0.29.0] — 2026-12-04
 
 ### Added
 - The nearest airport's METAR within 20 km, from an hour before dusk to
@@ -740,6 +740,7 @@ LDN, OpenNGC, OpenIC) for tonight's astronomical night. Features:
 - a greedy night plan (`-plan`)
 - an offline time-zone lookup and reverse geocoding
 
+[v0.29.0]: https://github.com/dkorunic/astro-recommender/compare/v0.28.0...v0.29.0
 [v0.28.0]: https://github.com/dkorunic/astro-recommender/compare/v0.27.0...v0.28.0
 [v0.27.0]: https://github.com/dkorunic/astro-recommender/compare/v0.26.1...v0.27.0
 [v0.26.1]: https://github.com/dkorunic/astro-recommender/compare/v0.26.0...v0.26.1
