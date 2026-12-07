@@ -5,6 +5,14 @@ commits since the previous tag. Version numbers skip where no tag was cut
 (v0.6–v0.7, v0.10–v0.12, v0.15–v0.17). See [MODELS.md](MODELS.md) for the
 formulas behind the model changes.
 
+## [v0.30.1] — 2026-12-07
+
+### Fixed
+- Airport report: a site with no station within 20 km warned of an
+  aviation weather error (the Aviation Weather Center answers 204 No Content,
+  which the CLI took for a failure and the browser's proxy turned into a 502);
+  it now shows no report, as intended.
+
 ## [v0.30.0] — 2026-12-07
 
 ### Added
@@ -753,6 +761,7 @@ LDN, OpenNGC, OpenIC) for tonight's astronomical night. Features:
 - a greedy night plan (`-plan`)
 - an offline time-zone lookup and reverse geocoding
 
+[v0.30.1]: https://github.com/dkorunic/astro-recommender/compare/v0.30.0...v0.30.1
 [v0.30.0]: https://github.com/dkorunic/astro-recommender/compare/v0.29.0...v0.30.0
 [v0.29.0]: https://github.com/dkorunic/astro-recommender/compare/v0.28.0...v0.29.0
 [v0.28.0]: https://github.com/dkorunic/astro-recommender/compare/v0.27.0...v0.28.0

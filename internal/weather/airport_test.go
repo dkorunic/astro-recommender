@@ -44,6 +44,12 @@ func TestNearestAirport(t *testing.T) {
 
 			return
 		}
+		// The API answers 204 No Content, no body, when no station is in the box.
+		if r.URL.Query().Get("bbox") == "-0.18,-0.18,0.18,0.18" {
+			w.WriteHeader(http.StatusNoContent)
+
+			return
+		}
 		fmt.Fprintf(w, `[
  {"icaoId":"FAR1","obsTime":%d,"rawOb":"FAR1 040930Z CAVOK","lat":46.0,"lon":16.07,"name":"Far","visib":"10+"},
  {"icaoId":"OLD1","obsTime":%d,"rawOb":"OLD1 040730Z CAVOK","lat":45.83,"lon":16.07,"name":"Old","visib":"10+"},
@@ -66,5 +72,8 @@ func TestNearestAirport(t *testing.T) {
 	// Nothing in range: no airport, no error.
 	if a, err = NearestAirport(context.Background(), 40, 10, now); a != nil || err != nil {
 		t.Fatalf("far site: %+v, %v, want nil, nil", a, err)
+	}
+	if a, err = NearestAirport(context.Background(), 0, 0, now); a != nil || err != nil {
+		t.Fatalf("no station (204): %+v, %v, want nil, nil", a, err)
 	}
 }

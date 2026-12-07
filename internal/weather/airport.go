@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/http"
 	"regexp"
 	"runtime"
 	"strconv"
@@ -80,8 +81,11 @@ func NearestAirport(ctx context.Context, lat, lon float64, now time.Time) (*Airp
 		Lat   float64         `json:"lat"`
 		Lon   float64         `json:"lon"`
 	}
+	// No station in the box is 204 No Content, no body: an empty list.
 	if err := fetch.GetJSON(ctx, url, &body); err != nil {
-		return nil, fmt.Errorf("%w: %w", errAirport, err)
+		if se, ok := errors.AsType[*fetch.StatusError](err); !ok || se.Code != http.StatusNoContent {
+			return nil, fmt.Errorf("%w: %w", errAirport, err)
+		}
 	}
 	var best *Airport
 	for _, m := range body {
