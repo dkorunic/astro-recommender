@@ -5,7 +5,7 @@ commits since the previous tag. Version numbers skip where no tag was cut
 (v0.6–v0.7, v0.10–v0.12, v0.15–v0.17). See [MODELS.md](MODELS.md) for the
 formulas behind the model changes.
 
-## [Unreleased]
+## [v0.30.0] — 2026-12-07
 
 ### Added
 - Clear chance from the ECMWF ensemble: the share of its 51 members at
@@ -14,6 +14,9 @@ formulas behind the model changes.
   CLOUD (dropped after `GFS/ECMWF` on a narrow terminal), JSON
   `forecast[].clearChance`, the browser's weather bar tooltip. Display only:
   it says how sure one run's CLOUD is.
+
+### Dependencies
+- ultraviolet 0.0.0-20261204153200.
 
 ## [v0.29.0] — 2026-12-04
 
@@ -750,6 +753,7 @@ LDN, OpenNGC, OpenIC) for tonight's astronomical night. Features:
 - a greedy night plan (`-plan`)
 - an offline time-zone lookup and reverse geocoding
 
+[v0.30.0]: https://github.com/dkorunic/astro-recommender/compare/v0.29.0...v0.30.0
 [v0.29.0]: https://github.com/dkorunic/astro-recommender/compare/v0.28.0...v0.29.0
 [v0.28.0]: https://github.com/dkorunic/astro-recommender/compare/v0.27.0...v0.28.0
 [v0.27.0]: https://github.com/dkorunic/astro-recommender/compare/v0.26.1...v0.27.0
