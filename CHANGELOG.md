@@ -13,6 +13,10 @@ formulas behind the model changes.
   spread 0.5 °C, cloud 50%`): cloud, dew spread, gusts, visibility, rain, and
   7Timer's transparency and seeing past 4" where they count.
 
+### Dependencies
+- bubbletea v2.4.1, ntcharts v2.12.0, x/ansi v0.12.2, tzf v2.3.1 (tzf-dist
+  2026f-fix1), x/term v0.49.0, x/sys v0.51.0, x/image v0.49.0 and others.
+
 ## [v0.30.1] — 2026-12-07
 
 ### Fixed
