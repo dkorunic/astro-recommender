@@ -5,7 +5,7 @@ commits since the previous tag. Version numbers skip where no tag was cut
 (v0.6–v0.7, v0.10–v0.12, v0.15–v0.17). See [MODELS.md](MODELS.md) for the
 formulas behind the model changes.
 
-## [Unreleased]
+## [v0.31.0] — 2026-12-22
 
 ### Added
 - Browser: each weather hour's tooltip names what costs it, worst first,
@@ -773,6 +773,7 @@ LDN, OpenNGC, OpenIC) for tonight's astronomical night. Features:
 - a greedy night plan (`-plan`)
 - an offline time-zone lookup and reverse geocoding
 
+[v0.31.0]: https://github.com/dkorunic/astro-recommender/compare/v0.30.1...v0.31.0
 [v0.30.1]: https://github.com/dkorunic/astro-recommender/compare/v0.30.0...v0.30.1
 [v0.30.0]: https://github.com/dkorunic/astro-recommender/compare/v0.29.0...v0.30.0
 [v0.29.0]: https://github.com/dkorunic/astro-recommender/compare/v0.28.0...v0.29.0
