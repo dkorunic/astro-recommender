@@ -5,6 +5,14 @@ commits since the previous tag. Version numbers skip where no tag was cut
 (v0.6–v0.7, v0.10–v0.12, v0.15–v0.17). See [MODELS.md](MODELS.md) for the
 formulas behind the model changes.
 
+## [Unreleased]
+
+### Added
+- Browser: each weather hour's tooltip names what costs it, worst first,
+  with the share of a clear sky the score keeps (`18% of a clear sky: dew
+  spread 0.5 °C, cloud 50%`): cloud, dew spread, gusts, visibility, rain, and
+  7Timer's transparency and seeing past 4" where they count.
+
 ## [v0.30.1] — 2026-12-07
 
 ### Fixed

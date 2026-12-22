@@ -269,3 +269,27 @@ func TestModelsDisagree(t *testing.T) {
 		t.Error("zero value")
 	}
 }
+
+// Why names the costing terms worst first, with the share kept, and names
+// nothing for a clear calm hour or one the forecast lacks.
+func TestWhy(t *testing.T) {
+	h := time.Date(2026, 12, 22, 20, 0, 0, 0, time.UTC)
+	s := &Sky{Weather: map[int64]weather.HourWeather{
+		h.Unix():                    {Cloud: 50, Temp: 5, DewPoint: 4.5, Wind: 5, Gust: 10, Precip: math.NaN()},
+		h.Add(time.Hour).Unix():     {Cloud: 0, Temp: 10, DewPoint: 0, Wind: 5, Gust: 10, Precip: 0},
+		h.Add(2 * time.Hour).Unix(): {Cloud: 10, Temp: 10, DewPoint: 0, Wind: 15, Gust: 35, Precip: 0.05},
+	}}
+	for _, c := range []struct {
+		t    time.Time
+		want string
+	}{
+		{h, "18% of a clear sky: dew spread 0.5 °C, cloud 50%"}, // dew 0.7 × saturated 0.5, cloud 0.5
+		{h.Add(time.Hour), ""},
+		{h.Add(2 * time.Hour), "28% of a clear sky: rain 0.1 mm, gusts 35 km/h, cloud 10%"}, // rain 0.5, gusts 0.625, cloud 0.9,
+		{h.Add(-time.Hour), ""},
+	} {
+		if got := s.Why(c.t); got != c.want {
+			t.Errorf("Why(%s) = %q, want %q", c.t.Format("15:04"), got, c.want)
+		}
+	}
+}

@@ -50,9 +50,11 @@ type WxHour struct {
 	// Clear: the share (%) of the ECMWF ensemble's members at or
 	// under weather.ClearCloud; nil when unknown.
 	Clear *float64 `json:"clear,omitempty"`
-	T     int64    `json:"t"`
-	Cloud float64  `json:"cloud"`
-	Rain  bool     `json:"rain"`
+	// Why: scoring.Sky.Why, what costs the hour; "" when nothing does.
+	Why   string  `json:"why,omitempty"`
+	T     int64   `json:"t"`
+	Cloud float64 `json:"cloud"`
+	Rain  bool    `json:"rain"`
 	// Disagree: another of weather.Models differs by weather.Disagree points.
 	Disagree bool `json:"disagree,omitempty"`
 	// Fog: weather.FogLikely of the ECMWF ensemble's members near saturation.
@@ -147,7 +149,7 @@ func Build(cfg *config.Config, s *scoring.Sky, place string, results []scoring.R
 		if h, ok := s.Weather[t.Unix()]; ok {
 			doc.Wx = append(doc.Wx, WxHour{
 				T: t.Unix(), Cloud: math.Round(h.Cloud), Rain: h.Precip >= weather.RainShown, Disagree: s.Disagrees(t),
-				Fog: math.Round(s.Fog[t.Unix()]) >= weather.FogLikely,
+				Fog: math.Round(s.Fog[t.Unix()]) >= weather.FogLikely, Why: s.Why(t),
 			})
 			if c, ok := s.Clear[t.Unix()]; ok {
 				doc.Wx[len(doc.Wx)-1].Clear = new(math.Round(c))

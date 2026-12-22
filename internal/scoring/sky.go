@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -387,22 +389,11 @@ func BuildSky(cfg *config.Config, f Forecast, start, end time.Time) Sky {
 		// key (hourly.weather shifts them), so the minute's own hour, its
 		// gust capped against that hour's wind as the forecast table shows it.
 		if h, at, ok := s.hoursAt(t); ok {
-			// ponytail: guessed ramps; dew (spread 4 -> 1 °C) and gusts (20 -> 40 km/h)
-			// cost up to 30% and 50% of usable frames; saturated air (spread
-			// 1 -> 0 °C), fog, and visibility (fogClear -> fogBad m), and rain
-			// (0 -> RainGate mm in the hour) all of them, whatever the cloud
-			// layers say. Like cloud they weigh the score only: FOTO and the
-			// observable runs are geometric.
-			spread := at.Temp - at.DewPoint
-			sky[i] = (1 - at.Cloud/100) * ramp(spread, 4, 1, 0.7) * ramp(spread, 1, 0, 0) *
-				ramp(Gust(h.Gust, h.Wind), gustFree, 40, 0.5)
-			if at.Visibility > 0 { // 0 (unknown) does not gate
-				sky[i] *= ramp(at.Visibility, fogClear, fogBad, 0)
+			sky[i] = 1
+			for _, k := range weatherTerms(h, at) {
+				sky[i] *= k
 			}
 			s.Temp[i] = at.Temp
-			if h.Precip > 0 { // NaN (unknown) does not gate
-				sky[i] *= ramp(h.Precip, 0, weather.RainGate, 0)
-			}
 			skyOK[i] = true
 		}
 		// Transparency: CAMS's aerosols are already in Ext, which dims the
@@ -524,6 +515,91 @@ func fillTemp(temp []float64, ok []bool) {
 			temp[i] = mean
 		}
 	}
+}
+
+// The terms of a minute's weather factor, in the order BuildSky multiplies
+// them (the order keeps scores bit for bit).
+const (
+	termCloud = iota
+	termDew
+	termSaturated
+	termGust
+	termVisibility
+	termRain
+	numTerms
+)
+
+// weatherTerms is what each forecast value keeps of a clear sky (0-1) for a
+// minute reading own (gusts, rain: its hour's) and at (the nearest hour's).
+// ponytail: guessed ramps; dew (spread 4 -> 1 °C) and gusts (20 -> 40 km/h)
+// cost up to 30% and 50% of usable frames; saturated air (spread 1 -> 0 °C),
+// fog, and visibility (fogClear -> fogBad m), and rain (0 -> RainGate mm in
+// the hour) all of them, whatever the cloud layers say. Like cloud they weigh
+// the score only: FOTO and the observable runs are geometric.
+func weatherTerms(own, at weather.HourWeather) [numTerms]float64 {
+	spread := at.Temp - at.DewPoint
+	k := [numTerms]float64{
+		termCloud:      1 - at.Cloud/100,
+		termDew:        ramp(spread, 4, 1, 0.7),
+		termSaturated:  ramp(spread, 1, 0, 0),
+		termGust:       ramp(Gust(own.Gust, own.Wind), gustFree, 40, 0.5),
+		termVisibility: 1,
+		termRain:       1,
+	}
+	if at.Visibility > 0 { // 0 (unknown) does not gate
+		k[termVisibility] = ramp(at.Visibility, fogClear, fogBad, 0)
+	}
+	if own.Precip > 0 { // NaN (unknown) does not gate
+		k[termRain] = ramp(own.Precip, 0, weather.RainGate, 0)
+	}
+
+	return k
+}
+
+// Why names what costs the forecast hour starting at t, worst first, with
+// the share of a clear sky it keeps: "12% of a clear sky: cloud 84%, dew
+// spread 0.9 °C". It reads the hour's first minute as BuildSky does; "" when
+// the forecast lacks the hour or nothing costs it. Display only.
+func (s *Sky) Why(t time.Time) string {
+	own, at, ok := s.hoursAt(t)
+	if !ok {
+		return ""
+	}
+	k := weatherTerms(own, at)
+	type cost struct {
+		what string
+		keep float64
+	}
+	costs := []cost{
+		{fmt.Sprintf("cloud %.0f%%", at.Cloud), k[termCloud]},
+		{fmt.Sprintf("dew spread %.1f °C", at.Temp-at.DewPoint), k[termDew] * k[termSaturated]},
+		{fmt.Sprintf("gusts %.0f km/h", Gust(own.Gust, own.Wind)), k[termGust]},
+		{fmt.Sprintf("visibility %.1f km", at.Visibility/1000), k[termVisibility]},
+		{fmt.Sprintf("rain %.1f mm", own.Precip), k[termRain]},
+	}
+	keep := 1.0
+	for _, v := range k {
+		keep *= v
+	}
+	_, cams := s.AOD[t.Unix()]
+	if a, ok := s.Astro[weather.AstroKey(t)]; ok && !cams {
+		tr := ramp(float64(a.Transparency), 1, 8, 0.5)
+		costs, keep = append(costs, cost{fmt.Sprintf("transparency %d/8", a.Transparency), tr}), keep*tr
+	}
+	if seeing := s.forecastSeeing(t); seeing >= MaxSeeing {
+		costs = append(costs, cost{fmt.Sprintf("seeing %.1f\"", seeing), 0})
+	}
+	costs = slices.DeleteFunc(costs, func(c cost) bool { return c.keep >= 0.995 }) // rounds to 100%
+	if len(costs) == 0 {
+		return ""
+	}
+	slices.SortStableFunc(costs, func(a, b cost) int { return cmp.Compare(a.keep, b.keep) })
+	what := make([]string, len(costs))
+	for i, c := range costs {
+		what[i] = c.what
+	}
+
+	return fmt.Sprintf("%.0f%% of a clear sky: %s", 100*keep, strings.Join(what, ", "))
 }
 
 // ramp returns 1 when v is at or on the good side of good, floor at or beyond
