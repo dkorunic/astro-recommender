@@ -27,7 +27,7 @@ Formulas, sources and simplifications behind the ranking. Usage is in the [READM
 The night is sampled on a **1-minute grid**. Target-independent values (sidereal time, Moon position and light, extinction, weather quality) are computed once per minute (`scoring.Sky`); each target then walks the grid (`scoring.scoreTarget`):
 
 ```math
-w_i \;=\; \underbrace{Q_i}_{\text{weather}} \;\times\; \underbrace{T(h_i,\kappa_i)}_{\text{extinction}} \;\times\; \underbrace{W_{\text{sky}}(S, B_i)}_{\text{sky glow vs. object}}
+w_i \;=\; \underbrace{Q_i}_{\text{weather}} \;\times\; \underbrace{T(h_i,\kappa_i)^2}_{\text{extinction}} \;\times\; \underbrace{W_{\text{sky}}(S, B_i)}_{\text{sky glow vs. object}}
 ```
 
 ```math
@@ -36,7 +36,7 @@ w_i \;=\; \underbrace{Q_i}_{\text{weather}} \;\times\; \underbrace{T(h_i,\kappa_
 \text{UP} \;=\; \frac{\#\,\text{observable minutes}}{N}
 ```
 
-N is the window length in minutes. Each factor lies in 0–1.
+N is the window length in minutes. Each factor lies in 0–1. A minute counts by the SNR² it adds to a stack, against the same minute under a perfect dark sky at the zenith: SNR² adds over subs, SNR does not. SCORE is then the share of a perfect night the window is worth, and √SCORE its share of that night's SNR; the colours turn at ⅔ and ⅓ of it (`GoodScore` 4/9, `PoorScore` 1/9). T dims the signal, so it enters squared; Q is the share of the minute's subs that is usable, as in [SUBS](#sub-exposure-estimate), so it does not.
 
 | Symbol | Meaning | Section |
 |---|---|---|
@@ -240,7 +240,7 @@ T(h,\kappa) = 10^{-0.4\,\kappa\,(X(h)-1)}
 
 - **Rayleigh**: 0.098 optical depth at 0.55 µm ([Hayes & Latham 1975][hayes]; [Bucholtz 1995][bucholtz]), 8 km scale height.
 - **Ozone**: Chappuis band, 300 DU.
-- **Aerosols**: hourly [CAMS][cams] AOD via Open-Meteo, thinned by `e^(−Δz/1.5 km)` for the site's height above its cell's ground (`atmos.AerosolAbove`), taken from the ECMWF IFS 0.25° cell (`weather.GridElevation`). A site below its cell, or with the cell unknown, keeps the AOD. La Palma: κ 0.37 → 0.16, measured 0.13–0.15. 1.086 = 2.5 log₁₀ e.
+- **Aerosols**: hourly [CAMS][cams] AOD via Open-Meteo, a value at the hour, so each minute takes the nearest (`camsAt`), thinned by `e^(−Δz/1.5 km)` for the site's height above its cell's ground (`atmos.AerosolAbove`), taken from the ECMWF IFS 0.25° cell (`weather.GridElevation`). A site below its cell, or with the cell unknown, keeps the AOD. La Palma: κ 0.37 → 0.16, measured 0.13–0.15. 1.086 = 2.5 log₁₀ e.
 
 The three parts are kept apart for the [filter bands](#nebula-filters). A fixed `-extinction` is split by `atmos.SplitExtinction`: ozone first, Rayleigh up to 0.1066, the rest aerosol. Past CAMS's range (about 5 days) AOD is 0.1 at sea level, thinned likewise. With no elevation from either forecast, `-extinction`'s value (default 0.2) is used.
 
@@ -381,7 +381,7 @@ Q = (1 - C)\cdot
 
 - **Gust** counts at most 3× the hour's mean wind, a cap never below 20 km/h (`Gust`); mountain grid points forecast 5–10×.
 - **Fog**: saturated air (dew-point spread under 1 °C) or forecast visibility under 5 km (WMO mist; fog under 1 km). Model visibility misses much radiation fog, hence the spread too; unknown visibility does nothing.
-- **Rain**: unknown does nothing. Open-Meteo's gusts and precipitation are over the preceding hour, so each hour reads the next entry. Cloud, temperature, dew, wind and seeing come from the nearest hour.
+- **Rain**: unknown does nothing. Open-Meteo's gusts and precipitation are over the preceding hour, so each hour reads the next entry. Cloud, temperature, dew, wind, seeing and aerosols come from the nearest hour.
 - **Transparency**: [7Timer!][7timer] (3-hourly, about 3 days), only for hours without CAMS AOD, whose haze the extinction already charges.
 - **Other models** (display only): GFS (`gfs_seamless`) and ECMWF IFS 0.25 (`ecmwf_ifs025`) effective cloud by the same formula, beside `best_match` (a regional model where one covers the hour: over central Europe ICON-D2 for two days, then ICON-EU). An hour where one differs by 40 points or more, both rounded to the percent shown, is flagged; the score keeps `best_match`.
 - **Fog chance** (display only): the share of ECMWF ENS members (Open-Meteo's ensemble API, `ecmwf_ifs025`, 51 members, 15 days) with 2 m relative humidity ≥ 95% per hour, over the members known (an hour with fewer than half known is left out). Shown from 30%, flagged from 50%, Parde et al. 2022's probability threshold (Atmosphere 13, 1608: a 21-member WRF ensemble's fog forecast at Delhi, hit rate 0.95 against 31 of 39 events for its control run). Radiation fog is tens of metres deep and set by soil moisture and terrain the models smooth away, so one run's humidity (`best_match`'s, which the saturation gate reads) rarely saturates where the ensemble's spread does. Rules on one run's fields (dew-point depression, crossover, the Fog Stability Index 4T₂ₘ − 2(T₈₅₀ + Td₂ₘ) + W₈₅₀) did not separate fog nights from clear ones in December 2026 tests at Zagreb and Osijek: the inversion holds every winter night.
@@ -413,19 +413,19 @@ The longest unbroken run is OBSERVABLE; shorter than `-min-run`, the target is d
 
 ### The sky-glow weight
 
-Every target, clusters included, takes the whole sky. SNR at fixed exposure:
+Every target, clusters included, takes the whole sky. SNR² at fixed exposure:
 
 ```math
-\text{SNR} \propto \frac{S\,t}{\sqrt{(S + B)\,t}}
+\text{SNR}^2 \propto \frac{S^2\,t}{S + B}
 ```
 
 Against the same object under a pristine 22.0 sky B_ref, in nanoLamberts:
 
 ```math
-W_{\text{sky}} = \min\!\Bigg(1,\ \sqrt{\frac{S + B_{\text{ref}}}{S + B}}\Bigg)
+W_{\text{sky}} = \min\!\Bigg(1,\ \frac{S + B_{\text{ref}}}{S + B}\Bigg)
 ```
 
-S ≫ B gives W ≈ 1; S ≪ B or unknown S gives `√(B_ref / B)`.
+S ≫ B gives W ≈ 1; S ≪ B or unknown S gives `B_ref / B`.
 
 ### Nebula filters
 
@@ -479,7 +479,7 @@ w is the photon share in the filter's bands, every line a band reaches: a 7 nm H
 **The weight:**
 
 ```math
-W_{\text{filter}} = \min\!\Bigg(1,\ \sqrt{\frac{w^2\,(S + B_{\text{ref}})}{w\,S + f_{\text{glow}}B_{\text{glow}} + f_{\text{R}}B_{\text{R}} + f_{\text{M}}B_{\text{M}}}}\Bigg)
+W_{\text{filter}} = \min\!\Bigg(1,\ \frac{w^2\,(S + B_{\text{ref}})}{w\,S + f_{\text{glow}}B_{\text{glow}} + f_{\text{R}}B_{\text{R}} + f_{\text{M}}B_{\text{M}}}\Bigg)
 ```
 
 With w = 1 and f = 1 this is the broadband weight.
@@ -494,7 +494,7 @@ Ozone is held at 550 nm. A multi-band filter takes the mean weighted by light pa
 
 **A list of filters.** Each choice that passes some of the target's light is scored as worn all night, in one pass over the grid. FILTER (`Result.Filter`) is the one that gains most, no filter on a tie:
 
-- without a camera model: the largest uncapped weight, Σ Q·T·√(SNR² ratio);
+- without a camera model: the largest uncapped weight, Σ Q·T²·(SNR² ratio);
 - with framing and an `ExposureSB`: the fewest subs for the good level, over the choice's own observable minutes (`subsGain` = m(1 − L²/C), [below](#sub-exposure-estimate)).
 
 The capped weight would saturate at 1 for every helpful filter under a dark sky, and the total Σ Q·SNR²_sub would reward a filter for the extra moonlit minutes its Moon limit admits.
@@ -527,7 +527,7 @@ Extinction is the band mean (continuum) or the passed lines' (`moonK` as above: 
 ### Putting it together
 
 ```math
-w_i = Q_i \cdot T(h_i,\kappa_{\lambda,i})\, W_i ,\qquad
+w_i = Q_i \cdot T(h_i,\kappa_{\lambda,i})^2\, W_i ,\qquad
 \text{SCORE} = F_{\text{frame}}\cdot\frac{1}{N}\sum_i w_i\ \ \text{for the choice that gains most}
 ```
 
@@ -750,8 +750,7 @@ Published forecasts for Paranal: [Cuevas et al. 2024][cuevas] 0.30″, r 0.41; [
 
 Blocks of `-plan` length, at most one target each, each target at most once. A block's value is the sum of the target's weights in it × frame score.
 
-1. **Greedy**: blocks in time order, best unused target; mean altitude breaks ties.
-2. **Local search** on the target × block matrix until nothing improves: swap two blocks, move a target to another block and refill, replace with a better unused target.
+The plan is the assignment with the highest total, found exactly by the Hungarian method (`plan.assign`: [Kuhn 1955][kuhn], shortest augmenting paths over potentials, O(blocks² × targets)). Mean altitude in the block breaks ties, then the ranking. A target is never placed where it scores 0; the block stays empty instead.
 
 The reported block score is that sum divided by the block's length in minutes.
 
@@ -872,6 +871,7 @@ The project's own judgment, not measurements:
 | Fried parameter, seeing FWHM | [Fried (1966)][fried], JOSA 56, 1372; [Roddier (1981)][roddier], Progress in Optics 19, 281 |
 | Seeing calibration | [Cuevas et al. (2024)][cuevas], MNRAS 529, 2208; [Osborn & Sarazin (2018)][osborn], MNRAS 480, 1278 |
 | Constellation boundaries | [Roman (1987)][roman], PASP 99, 695; CDS [VI/49][vi49]; [astrogo](https://github.com/TuSKan/astrogo) |
+| Night plan assignment | [Kuhn (1955)][kuhn], Naval Research Logistics Quarterly 2, 83 |
 | Observability rules, target lists | [uptonight][uptonight] |
 
 [astronomy-engine]: https://github.com/cosinekitty/astronomy
@@ -910,6 +910,7 @@ The project's own judgment, not measurements:
 [roddier]: https://doi.org/10.1016/S0079-6638(08)70204-X
 [cuevas]: https://doi.org/10.1093/mnras/stae630
 [osborn]: https://doi.org/10.1093/mnras/sty1898
+[kuhn]: https://doi.org/10.1002/nav.3800020109
 [uptonight]: https://github.com/mawinkler/uptonight
 [bessell]: https://doi.org/10.1086/132749
 [angstrom]: https://doi.org/10.1080/20014422.1929.11880498

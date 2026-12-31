@@ -5,6 +5,31 @@ commits since the previous tag. Version numbers skip where no tag was cut
 (v0.6–v0.7, v0.10–v0.12, v0.15–v0.17). See [MODELS.md](MODELS.md) for the
 formulas behind the model changes.
 
+## [Unreleased]
+
+### Added
+- CI on every push to `main` and pull request: vet, race-enabled tests, the
+  browser build's tests and golangci-lint.
+
+### Changed
+- SCORE is the share of a perfect dark night the window is worth: each minute
+  counts by the SNR² it adds to a stack (extinction squared, the sky and filter
+  weights without their square root), not by its SNR, which overrated long
+  stretches of poor sky. Scores are lower (0.50 becomes about 0.25) and rankings
+  shift a little; the colours turn at 0.44 and 0.11, the same skies as before.
+  Scores no longer compare with earlier versions' or uptonight's.
+- `-plan` finds the plan with the highest total score. The greedy search with
+  swaps fell short of it on 38% of 747 test plans, by up to 12.7%.
+- Extinction reads the aerosols of the nearest hour, like cloud, not those of the
+  hour the minute lies in; the forecast's last row shows it when CAMS has the
+  hour.
+
+### Fixed
+- A dropped connection failed a weather, comet or place lookup at once; it is
+  now retried once, as a 429 or 5xx is.
+- Browser: the options form failed to load in Safari before 17.4 and Firefox
+  before 119 (`Map.groupBy`).
+
 ## [v0.31.0] — 2026-12-22
 
 ### Added
@@ -773,6 +798,7 @@ LDN, OpenNGC, OpenIC) for tonight's astronomical night. Features:
 - a greedy night plan (`-plan`)
 - an offline time-zone lookup and reverse geocoding
 
+[Unreleased]: https://github.com/dkorunic/astro-recommender/compare/v0.31.0...HEAD
 [v0.31.0]: https://github.com/dkorunic/astro-recommender/compare/v0.30.1...v0.31.0
 [v0.30.1]: https://github.com/dkorunic/astro-recommender/compare/v0.30.0...v0.30.1
 [v0.30.0]: https://github.com/dkorunic/astro-recommender/compare/v0.29.0...v0.30.0

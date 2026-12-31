@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -169,8 +170,8 @@ func GetJSON(ctx context.Context, url string, v any) error {
 	return GetJSONHeader(ctx, url, nil, v)
 }
 
-// RetryDelay is the pause before the one retry of a 429 or 5xx response:
-// Open-Meteo answers 503 "overloaded" for moments at a time.
+// RetryDelay is the pause before the one retry of a 429 or 5xx response or a
+// dropped connection: Open-Meteo answers 503 "overloaded" for moments at a time.
 var RetryDelay = time.Second
 
 // maxRetryWait caps a Retry-After: a server asking for longer gets no retry,
@@ -205,25 +206,37 @@ func CapWait(wait, limit time.Duration) (time.Duration, bool) {
 }
 
 // send identifies and sends req, and retries it once after a 429 or 5xx
-// (RetryWait), for GetText and GetJSONHeader alike: a download falls back
-// to a stale cached copy, but a first run and the browser, which has no
-// cache, have none.
+// (RetryWait) or a failed connection (dropped), for GetText and GetJSONHeader
+// alike: a download falls back to a stale cached copy, but a first run and the
+// browser, which has no cache, have none.
 func send(ctx context.Context, req *http.Request) (*http.Response, error) {
 	identify(req)
 	resp, err := httpClient.Do(req)
+	wait, again := RetryDelay, dropped(ctx, err)
 	if err == nil && (resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= http.StatusInternalServerError) {
-		if wait, ok := RetryWait(resp.Header.Get("Retry-After"), maxRetryWait); ok {
+		if wait, again = RetryWait(resp.Header.Get("Retry-After"), maxRetryWait); again {
 			resp.Body.Close()
-			select {
-			case <-ctx.Done():
-				return nil, ctx.Err()
-			case <-time.After(wait):
-			}
-			resp, err = httpClient.Do(req.Clone(ctx))
 		}
 	}
+	if !again {
+		return resp, err
+	}
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-time.After(wait):
+	}
 
-	return resp, err
+	return httpClient.Do(req.Clone(ctx))
+}
+
+// dropped reports a connection that failed or was cut, which a second try may
+// survive: not a cancelled run, a timeout, which would wait as long again,
+// nor a refused redirect, which would be refused again.
+func dropped(ctx context.Context, err error) bool {
+	var ue *url.Error
+
+	return errors.As(err, &ue) && !ue.Timeout() && ctx.Err() == nil && !errors.Is(err, errRedirect)
 }
 
 // GetJSONHeader is GetJSON with extra request headers (e.g. an API key).

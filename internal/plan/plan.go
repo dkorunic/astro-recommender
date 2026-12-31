@@ -6,8 +6,8 @@
 package plan
 
 import (
-	"cmp"
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/dkorunic/astro-recommender/internal/scoring"
@@ -23,9 +23,9 @@ type Slot struct {
 }
 
 // Make splits the window into blocks of length block and assigns each
-// block one target: greedily first, then improved by local search. Results
-// must carry per-minute Alt and Weight over s.Grid (scoring.Score with
-// perMinute); one without them is a caller bug and panics.
+// block one target, together the plan with the highest total score (assign).
+// Results must carry per-minute Alt and Weight over s.Grid (scoring.Score
+// with perMinute); one without them is a caller bug and panics.
 func Make(s *scoring.Sky, results []scoring.Result, block time.Duration) []Slot {
 	// Below a minute the step would be 0 and the bounds loop endless.
 	n := max(1, int(block/time.Minute))
@@ -59,7 +59,7 @@ func Make(s *scoring.Sky, results []scoring.Result, block time.Duration) []Slot 
 		}
 	}
 
-	pick := improvePlan(greedyPlan(score, meanAlt, len(bounds)), score)
+	pick := assign(score, meanAlt, len(bounds))
 
 	plan := make([]Slot, len(bounds))
 	for b, bd := range bounds {
@@ -87,110 +87,72 @@ func Make(s *scoring.Sky, results []scoring.Result, block time.Duration) []Slot 
 	return plan
 }
 
-// greedyPlan gives each block, in time order, the unused target with the best
-// score; mean altitude breaks the ties that equal weights produce. Targets are
-// in ranking order, so remaining ties go to the better target overall.
-// Returns the target index per block, -1 for none.
-func greedyPlan(score, meanAlt [][]float64, blocks int) []int {
-	used := make([]bool, len(score))
-	pick := make([]int, blocks)
-	for b := range pick {
-		pick[b] = -1
-		for j := range score {
-			if used[j] || score[j][b] == 0 {
-				continue
-			}
-			if pick[b] < 0 || cmp.Or(cmp.Compare(score[pick[b]][b], score[j][b]), cmp.Compare(meanAlt[pick[b]][b], meanAlt[j][b])) < 0 {
-				pick[b] = j
-			}
-		}
-		if pick[b] >= 0 {
-			used[pick[b]] = true
-		}
-	}
+// altTie breaks ties on mean altitude in assign: far below any difference in
+// score that matters, since a block sums up to a few hundred minutes' weights
+// and altitudes stay under 90.
+const altTie = 1e-9
 
-	return pick
-}
-
-// improvePlan is a local search after the greedy pass, as in astrogo's
-// SwapOptimizedStrategy: swap the targets of two blocks, or bring in an unused
-// target, whenever the total score grows. Monotonic, so it terminates;
-// a local optimum, not a global one.
-func improvePlan(pick []int, score [][]float64) []int {
-	if len(pick) == 0 {
-		return pick
-	}
-	sc := func(j, b int) float64 {
-		if j < 0 {
+// assign gives each block the target of the plan with the highest total
+// score, each target at most once, never where it scores 0: the assignment
+// problem, solved exactly by the Hungarian method (Kuhn-Munkres with
+// potentials and shortest augmenting paths) in O(blocks² × targets). Higher
+// mean altitude breaks ties. Returns the target index per block, -1 for none.
+func assign(score, meanAlt [][]float64, blocks int) []int {
+	// Columns 1..len(score) are the targets, the rest one empty choice per
+	// block, which costs nothing; column 0 starts each augmenting path.
+	cols := len(score) + blocks + 1
+	cost := func(b, col int) float64 {
+		if col > len(score) {
 			return 0
 		}
 
-		return score[j][b]
+		return -score[col-1][b] - altTie*meanAlt[col-1][b]
 	}
-	used := make([]bool, len(score))
-	for _, j := range pick {
-		if j >= 0 {
-			used[j] = true
+	u, v := make([]float64, blocks+1), make([]float64, cols) // potentials
+	row := make([]int, cols)                                 // the block (from 1) holding each column, 0 for none
+	way := make([]int, cols)                                 // the column before each on the path
+	slack, seen := make([]float64, cols), make([]bool, cols)
+	for b := 1; b <= blocks; b++ {
+		for col := range slack {
+			slack[col], seen[col] = math.Inf(1), false
 		}
-	}
-	// bestUnused returns the best unused target for block b, -1 for none.
-	bestUnused := func(b int) int {
-		best := -1
-		for j := range score {
-			if !used[j] && score[j][b] > sc(best, b) {
-				best = j
-			}
-		}
-
-		return best
-	}
-	// Every accepted move raises the bounded total by more than eps, so the
-	// passes end.
-	const eps = 1e-9
-	for {
-		changed := false
-		// Move block a's target to block b and b's target (if any) to a. A
-		// target is never placed where it is not observable: if b's target
-		// would score 0 in a it leaves the plan instead, and a block left
-		// empty is refilled with the best unused target.
-		for a := range pick {
-			for b := range pick {
-				nb := pick[a]
-				if a == b || nb < 0 || sc(nb, b) == 0 {
+		row[0] = b
+		at := 0
+		for row[at] != 0 {
+			seen[at] = true
+			r, delta, next := row[at], math.Inf(1), 0
+			for col := 1; col < cols; col++ {
+				if seen[col] {
 					continue
 				}
-				na := pick[b]
-				if na >= 0 && sc(na, a) == 0 {
-					na = -1
+				if c := cost(r-1, col) - u[r] - v[col]; c < slack[col] {
+					slack[col], way[col] = c, at
 				}
-				if na < 0 {
-					na = bestUnused(a)
-				}
-				if sc(na, a)+sc(nb, b) > sc(pick[a], a)+sc(pick[b], b)+eps {
-					if pick[b] >= 0 && pick[b] != na {
-						used[pick[b]] = false
-					}
-					if na >= 0 {
-						used[na] = true
-					}
-					pick[a], pick[b] = na, nb
-					changed = true
+				if slack[col] < delta {
+					delta, next = slack[col], col
 				}
 			}
-		}
-		for b := range pick {
-			for j := range score {
-				if !used[j] && score[j][b] > sc(pick[b], b)+eps {
-					if pick[b] >= 0 {
-						used[pick[b]] = false
-					}
-					pick[b], used[j] = j, true
-					changed = true
+			for col := range cols {
+				if seen[col] {
+					u[row[col]] += delta
+					v[col] -= delta
+				} else {
+					slack[col] -= delta
 				}
 			}
+			at = next
 		}
-		if !changed {
-			break
+		for ; at != 0; at = way[at] {
+			row[at] = row[way[at]]
+		}
+	}
+	pick := make([]int, blocks)
+	for b := range pick {
+		pick[b] = -1
+	}
+	for j := range score {
+		if b := row[j+1] - 1; b >= 0 && score[j][b] > 0 {
+			pick[b] = j
 		}
 	}
 

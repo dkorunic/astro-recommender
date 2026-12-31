@@ -75,8 +75,8 @@ func mutTarget(name string, ra, dec float64) catalog.Target {
 // mutWeight is the moonless weight at altitude a for an object of surface
 // brightness sb (0 = unknown) and sky fraction k under the pristine 22
 // brightened by K&S's scattering airmass X = 1/√(1 − 0.96 sin² z), plus
-// extra nanoLamberts of zodiacal and galactic light (mutExtra), with
-// SNR ∝ S/√(S+B) against the pristine 22.
+// extra nanoLamberts of zodiacal and galactic light (mutExtra): SNR² ∝
+// S²/(S+B) against the pristine 22, the share of a perfect minute it is worth.
 func mutWeight(a, sb, extra float64) float64 {
 	z := (90 - a) * math.Pi / 180
 	x := 1 / math.Sqrt(1-0.96*math.Sin(z)*math.Sin(z))
@@ -86,7 +86,7 @@ func mutWeight(a, sb, extra float64) float64 {
 		obj = atmos.NanoLamberts(sb)
 	}
 
-	return min(1, math.Sqrt((obj+ref)/(obj+ref*x+extra)))
+	return min(1, (obj+ref)/(obj+ref*x+extra))
 }
 
 func mutOne(t *testing.T, cfg *config.Config, s *Sky, tg catalog.Target, perMinute bool) (Result, bool) {
@@ -285,13 +285,13 @@ func TestMutSurfaceBrightnessWeight(t *testing.T) {
 	if w := mutWeight(40.5, 0, extra); math.Abs(r.Weight[41]-w) > 1e-7 {
 		t.Errorf("cluster weight %v, want %v", r.Weight[41], w)
 	}
-	// Quality and extinction multiply in.
+	// Quality multiplies in, extinction squared: it dims the signal, the weight is SNR².
 	s.Quality[41], s.Ext[41] = 0.5, 0.2
 	r, _ = mutOne(t, cfg, s, mutTarget("Q", 90.5, 0), true)
 	z := 49.5 * math.Pi / 180
 	x := 1 / math.Sqrt(1-0.96*math.Sin(z)*math.Sin(z))
 	sky := atmos.NanoLamberts(22)*math.Pow(10, -0.4*0.2*(x-1))*x + extra*atmos.Absolute(atmos.Airmass(40.5), 0.2)
-	want := 0.5 * math.Pow(10, -0.4*0.2*(atmos.Airmass(40.5)-1)) * math.Sqrt(atmos.NanoLamberts(22)/sky)
+	want := 0.5 * math.Pow(10, -0.8*0.2*(atmos.Airmass(40.5)-1)) * atmos.NanoLamberts(22) / sky
 	if math.Abs(r.Weight[41]-want) > 1e-7 {
 		t.Errorf("weight with quality+extinction %v, want %v", r.Weight[41], want)
 	}
@@ -426,6 +426,15 @@ func TestMutExtinctionAt(t *testing.T) {
 	if got := s.ExtinctionAt(h.Add(59*time.Minute), 0.17); math.Abs(got-atmos.ExtinctionCoeff(0, 0.3)) > 1e-12 {
 		t.Errorf("hour's AOD: %v", got)
 	}
+	// CAMS's value is at the hour: a minute takes the nearest hour's, the
+	// hour that contains it only where the nearest is missing (above).
+	s.AOD[h.Add(time.Hour).Unix()] = 0.5
+	for m, aod := range map[int]float64{-20: 0.3, 29: 0.3, 30: 0.5, 89: 0.5, 119: 0.5} {
+		if got := s.ExtinctionAt(h.Add(time.Duration(m)*time.Minute), 0.17); math.Abs(got-atmos.ExtinctionCoeff(0, aod)) > 1e-12 {
+			t.Errorf("minute %d: %v, want AOD %v", m, got, aod)
+		}
+	}
+	delete(s.AOD, h.Add(time.Hour).Unix())
 	if got := s.ExtinctionAt(h.Add(60*time.Minute), 0.17); math.Abs(got-atmos.ExtinctionCoeff(0, atmos.TypicalAOD)) > 1e-12 {
 		t.Errorf("typical AOD: %v", got)
 	}
@@ -711,7 +720,7 @@ func TestMutBandExtinction(t *testing.T) {
 	glow, _, _ := atmos.SkyParts(s.ZenithNL, 0.2, 40.5, 180, atmos.Moon{})
 	glow += extra * atmos.Absolute(atmos.Airmass(40.5), 0.2)
 	band := ray*fp.ray + atmos.OzoneExtinction + aer*fp.aer
-	want := atmos.Transmission(atmos.Airmass(40.5), band) * min(1, fp.gain(0, s.RefNL, glow, 0, 0))
+	want := math.Pow(atmos.Transmission(atmos.Airmass(40.5), band), 2) * min(1, fp.gain(0, s.RefNL, glow, 0, 0))
 	if math.Abs(r.Weight[41]-want) > 1e-7 || band >= 0.2 {
 		t.Errorf("weight %v, want %v through the band's %.4f mag/airmass", r.Weight[41], want, band)
 	}
@@ -722,7 +731,7 @@ func TestMutBandExtinction(t *testing.T) {
 	r, _ = mutOne(t, cfg, s, tg, true)
 	all := broadPasses(tg, lines, cameraBand)
 	lineExt := 0.2 + ray*(all.ray-1) + aer*(all.aer-1)
-	if want := atmos.Transmission(atmos.Airmass(40.5), lineExt) * min(1, math.Sqrt(s.RefNL/glow)); math.Abs(r.Weight[41]-want) > 1e-7 || lineExt >= 0.2 {
+	if want := math.Pow(atmos.Transmission(atmos.Airmass(40.5), lineExt), 2) * min(1, s.RefNL/glow); math.Abs(r.Weight[41]-want) > 1e-7 || lineExt >= 0.2 {
 		t.Errorf("broadband weight %v, want %v through the lines' %.4f mag/airmass", r.Weight[41], want, lineExt)
 	}
 }
@@ -763,7 +772,7 @@ func TestMutZodiacal(t *testing.T) {
 	glow, _, _ := atmos.SkyParts(s.ZenithNL, 0, r.Alt[90], 180, atmos.Moon{})
 	glow += floor - s.ZenithNL
 	obj := atmos.NanoLamberts(30)
-	if want := min(1, math.Sqrt((obj+s.RefNL)/(obj+glow))); math.Abs(r.Weight[90]-want) > 1e-7 {
+	if want := min(1, (obj+s.RefNL)/(obj+glow)); math.Abs(r.Weight[90]-want) > 1e-7 {
 		t.Errorf("weight at the floor %v, want %v", r.Weight[90], want)
 	}
 }
@@ -780,7 +789,7 @@ func TestMutEmissionCameraBand(t *testing.T) {
 	neb := catalog.Target{Name: "N", Type: "Emission Nebula", RADeg: 90.5, Size: 20, SurfBr: 18}
 	obj := lightNL(neb, 18) / atmos.CameraBand
 	r, _ := mutOne(t, cfg, s, neb, true)
-	if want := math.Sqrt((obj + s.RefNL) / (obj + glow)); math.Abs(r.Weight[41]-want) > 1e-7 {
+	if want := (obj + s.RefNL) / (obj + glow); math.Abs(r.Weight[41]-want) > 1e-7 {
 		t.Errorf("nebula weight %v, want %v", r.Weight[41], want)
 	}
 	if r, _ := mutOne(t, cfg, s, catalog.Target{Name: "G", Type: "Galaxy", RADeg: 90.5, Size: 20, SurfBr: 18}, true); math.Abs(r.Weight[41]-mutWeight(40.5, 18, extra)) > 1e-7 {

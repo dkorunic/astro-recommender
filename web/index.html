@@ -920,8 +920,8 @@ function cardOf(c, i) {
   const times = el("div", "times");
   times.append(el("span", "", `▲ ${hm(c.runFrom)}`), el("span", "", `◎ ${hm(c.maxAt)}`), el("span", "", `▼ ${hm(c.runTo)}${c.runs > 1 ? " +" : ""}`));
   times.title = "observable from · peak · until (+: more stretches)";
-  const badge = el("span", `badge ${grade(c.score, 0.66, 0.33)}`, c.score.toFixed(2));
-  badge.title = "SCORE: imaging quality 0-1, 1 = all night under a perfect dark sky";
+  const badge = el("span", `badge ${grade(c.score, 4 / 9, 1 / 9)}`, c.score.toFixed(2));
+  badge.title = "SCORE: share of a perfect dark night the window is worth, 0-1";
   shot.append(img, t1, stats, times, badge);
   const chart = el("div", "chart");
   const canvas = el("canvas");
@@ -1263,7 +1263,8 @@ async function init() {
   const flags = parseUsage(err);
   // -h's groups, in its order: SITE_GROUP fills the Observatory panel, the
   // rest are the Options panel's tabs.
-  const groups = Map.groupBy(flags, (f) => f.group);
+  const groups = new Map(); // not Map.groupBy, which Safari before 17.4 lacks
+  for (const f of flags) groups.set(f.group, [...(groups.get(f.group) ?? []), f]);
   if (!groups.has(SITE_GROUP)) throw new Error(`-h has no "${SITE_GROUP}" group`);
   const site = $("site"), pair = el("div", "pair");
   for (const f of groups.get(SITE_GROUP)) (f.name === "lat" || f.name === "lon" ? pair : site).append(field(f));

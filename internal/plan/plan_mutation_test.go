@@ -93,7 +93,7 @@ func TestMutMakeBlocks(t *testing.T) {
 
 // Equal scores in a block: higher mean altitude over the observable
 // minutes (not the whole block) wins; then list order.
-func TestMutGreedyTies(t *testing.T) {
+func TestMutTies(t *testing.T) {
 	s := mutGrid(4)
 	a := mutResult("A", []float64{1, 1, 0, 0}, []float64{40, 40, 89, 89})
 	b := mutResult("B", []float64{0, 0, 1, 1}, []float64{10, 10, 50, 50})
@@ -112,36 +112,14 @@ func TestMutGreedyTies(t *testing.T) {
 	if p[0].Result.Name != "B" {
 		t.Errorf("full tie went to %s, want the first", p[0].Result.Name)
 	}
-	pick := greedyPlan([][]float64{{0, 5}, {3, 4}}, [][]float64{{0, 50}, {40, 40}}, 2)
-	if pick[0] != 1 || pick[1] != 0 {
-		t.Errorf("greedy %v, want [1 0]", pick)
-	}
-	if pick := greedyPlan([][]float64{{0}}, [][]float64{{0}}, 1); pick[0] != -1 {
-		t.Errorf("zero score picked: %v", pick)
-	}
-}
-
-// Greedy takes A for block 0 and leaves block 1 empty; swapping gives
-// B (9.5) + A (9).
-func TestMutImproveSwap(t *testing.T) {
-	score := [][]float64{{10, 9}, {9.5, 0}}
-	pick := improvePlan(greedyPlan(score, [][]float64{{1, 1}, {1, 1}}, 2), score)
-	if pick[0] != 1 || pick[1] != 0 {
+	if pick := assign([][]float64{{0, 5}, {3, 4}}, [][]float64{{0, 50}, {40, 40}}, 2); pick[0] != 1 || pick[1] != 0 {
 		t.Errorf("pick %v, want [1 0]", pick)
 	}
-	// An unused target better for a block replaces the incumbent.
-	pick = improvePlan([]int{0, -1}, [][]float64{{1, 0}, {5, 0}, {0, 2}})
-	if pick[0] != 1 || pick[1] != 2 {
-		t.Errorf("pick %v, want [1 2]", pick)
+	if pick := assign([][]float64{{0}}, [][]float64{{0}}, 1); pick[0] != -1 {
+		t.Errorf("zero score picked: %v", pick)
 	}
-	// Never move a target into a block where it scores 0: B is better in
-	// block 0, and A, worthless in block 1, leaves the plan.
-	pick = improvePlan([]int{0, 1}, [][]float64{{1, 0}, {5, 1}})
-	if pick[0] != 1 || pick[1] != -1 {
-		t.Errorf("pick %v, want [1 -1]", pick)
-	}
-	if got := improvePlan(nil, nil); len(got) != 0 {
-		t.Errorf("empty %v", got)
+	if pick := assign(nil, nil, 0); len(pick) != 0 {
+		t.Errorf("empty %v", pick)
 	}
 }
 
@@ -179,14 +157,12 @@ func mutBest(score [][]float64, blocks int) float64 {
 	return rec(0)
 }
 
-// Random plans: each target at most once, never where it scores 0, at least
-// the greedy total, at most the optimum, and no single swap or replacement
-// improves it.
-func TestMutImproveInvariants(t *testing.T) {
+// Random plans: the brute-force optimum, each target at most once, never
+// where it scores 0.
+func TestMutAssignOptimal(t *testing.T) {
 	rng := rand.New(rand.NewPCG(1, 2))
-	better := 0
-	for range 400 {
-		nt, nb := 1+rng.IntN(5), 1+rng.IntN(5)
+	for range 2000 {
+		nt, nb := 1+rng.IntN(6), 1+rng.IntN(5)
 		score := make([][]float64, nt)
 		alt := make([][]float64, nt)
 		for j := range score {
@@ -194,19 +170,13 @@ func TestMutImproveInvariants(t *testing.T) {
 			for b := range score[j] {
 				if rng.Float64() < 0.6 {
 					score[j][b] = float64(1 + rng.IntN(20))
+					alt[j][b] = float64(rng.IntN(90))
 				}
-				alt[j][b] = float64(rng.IntN(90))
 			}
 		}
-		g := greedyPlan(score, alt, nb)
-		gt := mutTotal(g, score)
-		pick := improvePlan(append([]int(nil), g...), score)
-		tot := mutTotal(pick, score)
-		if tot < gt-1e-9 || tot > mutBest(score, nb)+1e-9 {
-			t.Fatalf("score %v: total %v, greedy %v, best %v", score, tot, gt, mutBest(score, nb))
-		}
-		if tot > gt+1e-9 {
-			better++
+		pick := assign(score, alt, nb)
+		if tot, best := mutTotal(pick, score), mutBest(score, nb); math.Abs(tot-best) > 1e-9 {
+			t.Fatalf("score %v: pick %v totals %v, best %v", score, pick, tot, best)
 		}
 		seen := map[int]bool{}
 		for b, j := range pick {
@@ -218,29 +188,5 @@ func TestMutImproveInvariants(t *testing.T) {
 			}
 			seen[j] = true
 		}
-		for b := range pick {
-			for j := range score {
-				cur := 0.0
-				if pick[b] >= 0 {
-					cur = score[pick[b]][b]
-				}
-				if !seen[j] && score[j][b] > cur+1e-9 {
-					t.Fatalf("score %v: pick %v, unused %d improves block %d", score, pick, j, b)
-				}
-			}
-		}
-		for a := range pick {
-			for b := range pick {
-				if a == b || pick[a] < 0 || pick[b] < 0 || score[pick[a]][b] == 0 || score[pick[b]][a] == 0 {
-					continue
-				}
-				if score[pick[a]][b]+score[pick[b]][a] > score[pick[a]][a]+score[pick[b]][b]+1e-9 {
-					t.Fatalf("score %v: pick %v, swapping %d and %d improves", score, pick, a, b)
-				}
-			}
-		}
-	}
-	if better == 0 {
-		t.Error("local search never beat greedy")
 	}
 }

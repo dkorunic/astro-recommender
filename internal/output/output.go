@@ -321,7 +321,7 @@ func weatherTable(cfg *config.Config, s *scoring.Sky, models, clearSky bool) str
 	for t := s.Start.Truncate(time.Hour); !t.After(s.LastHour()); t = t.Add(time.Hour) {
 		cloud, layers, dew, wind, transp, seeing, ext := na, na, na, na, na, na, na
 		own := ownHour(s, t)
-		if own { // the value scoring used: hourly from the aerosols or the elevation alone, else the fixed one
+		if extinctionRead(s, t) { // the value scoring used: hourly from the aerosols or the elevation alone, else the fixed one
 			k := s.ExtinctionAt(t, cfg.Extinction)
 			ext = paint(scale(k, 0.25, 0.4), fmt.Sprintf("%.2f", k))
 		}
@@ -433,10 +433,19 @@ func forecastColumns(models, clearSky bool) []column {
 // ownHour reports that the minutes scored from forecast hour t's own values
 // lie in the window: from End on (Sky.LastHour), an hour is shown only for
 // the cloud, layers, dew and upper-air seeing the window's last minutes read
-// from it (the nearest hour) and 7Timer's transparency, a 3-hour block they
-// share; its extinction, wind, gust, rain and 7Timer seeing, which minutes
-// take from their own hour, are left out. Weather and JSON both ask it.
+// from it (the nearest hour), its aerosols' extinction likewise
+// (extinctionRead), and 7Timer's transparency, a 3-hour block they share; its
+// wind, gust, rain and 7Timer seeing, which minutes take from their own hour,
+// are left out. Weather and JSON both ask it.
 func ownHour(s *scoring.Sky, t time.Time) bool { return t.Before(s.End) }
+
+// extinctionRead reports that some scored minute reads forecast hour t's
+// extinction: past End only the aerosols CAMS has for it.
+func extinctionRead(s *scoring.Sky, t time.Time) bool {
+	_, aerosols := s.AOD[t.Unix()]
+
+	return ownHour(s, t) || aerosols
+}
 
 func Plan(cfg *config.Config, s *scoring.Sky, slots []plan.Slot) {
 	if s.Washout() { // Results says why
@@ -488,7 +497,7 @@ func planTable(cfg *config.Config, s *scoring.Sky, slots []plan.Slot, drop map[s
 			widest = max(widest, utf8.RuneCountInString(d))
 			all = []string{
 				all[0], paint("36", p.Result.Name), paint("39", d), paint(types[i], p.Result.Type),
-				paint(scale(p.Score, 0.66, 0.33), fmt.Sprintf("%.2f", p.Score)),
+				paint(scale(p.Score, scoring.GoodScore, scoring.PoorScore), fmt.Sprintf("%.2f", p.Score)),
 				paint("39", altText(s, p.PeakAlt, p.PeakAt)), paint("39", filterText(*p.Result)),
 			}
 		}
@@ -734,7 +743,7 @@ func resultsTable(cfg *config.Config, s *scoring.Sky, results []scoring.Result, 
 		all := []string{
 			paint("39", strconv.Itoa(i+1)), paint("36", r.Name), paint("39", d), paint(types[i], r.Type),
 			paint("39", constellation.Abbr(r.Constellation)), paint("39", ra), paint("39", dec), paint("39", size),
-			paint(up[i], fmt.Sprintf("%.2f", r.Foto)), paint(scale(r.Score, 0.66, 0.33), fmt.Sprintf("%.2f", r.Score)),
+			paint(up[i], fmt.Sprintf("%.2f", r.Foto)), paint(scale(r.Score, scoring.GoodScore, scoring.PoorScore), fmt.Sprintf("%.2f", r.Score)),
 			paint("39", runText(s, r)), paint("39", altText(s, r.MaxAlt, r.MaxAt)),
 			paint(sky[i], fmt.Sprintf("%.1f", r.SkyMag)), paint("39", magText(r.Target)), paint("39", sbText(r)), paint(starCode, star),
 			paint("39", filterText(r)), paint("39", px), paint(code, subs),
@@ -1235,7 +1244,7 @@ var resultColumns = []column{
 	{decColumn, "J2000 declination, ±dd mm"},
 	{sizeColumn, "major axis in arcminutes (with -rotate: major x minor)"},
 	{"UP", "fraction of the night observable (altitude, horizon, Moon, an alt-az mount's field rotation)"},
-	{"SCORE", "imaging quality 0-1; 1 = all night under a perfect dark sky"},
+	{"SCORE", "share of a perfect dark night the window is worth, 0-1"},
 	{"OBSERVABLE", "longest unbroken observable stretch (+ there are more)"},
 	{"MAX ALT", "highest altitude, and when"},
 	{"SKY", "sky brightness at the object, mag/arcsec² (higher is darker)"},

@@ -5,6 +5,7 @@ package output
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
 	"os"
 	"reflect"
@@ -898,8 +899,8 @@ func TestMutColumnColors(t *testing.T) {
 	if strings.Contains(out, "\x1b[35mHII region") || !strings.Contains(out, "\x1b[39mHII region") {
 		t.Errorf("uniform TYPE coloured:\n%q", out)
 	}
-	if !strings.Contains(out, "\x1b[31m0.10") || !strings.Contains(out, "\x1b[31m0.20") {
-		t.Errorf("poor SCORE not red on every row:\n%q", out)
+	if !strings.Contains(out, "\x1b[31m0.10") || !strings.Contains(out, "\x1b[33m0.20") {
+		t.Errorf("SCORE without its absolute colours:\n%q", out)
 	}
 }
 
@@ -1260,6 +1261,10 @@ func TestMutLastHour(t *testing.T) {
 	if got := s.LastHour(); !got.Equal(s.End) {
 		t.Errorf("with the next hour: %v, want %v", got, s.End)
 	}
+	s.Weather, s.AOD = nil, map[int64]float64{s.End.Unix(): 0.3}
+	if got := s.LastHour(); !got.Equal(s.End) {
+		t.Errorf("with the next hour's aerosols alone: %v, want %v", got, s.End)
+	}
 	s.Grid = s.Grid[:len(s.Grid)-30] // last minute 21:29 rounds down
 	if got := s.LastHour(); !got.Equal(last.Truncate(time.Hour)) {
 		t.Errorf("rounding down: %v", got)
@@ -1294,6 +1299,12 @@ func TestMutAfterHour(t *testing.T) {
 	h := fc[len(fc)-1].(map[string]any)
 	if h["cloud"] != 63.0 || h["dewSpread"] != 1.0 || h["precipitation"] != nil || h["gust"] != nil || h["wind"] != nil || h["extinction"] != nil {
 		t.Errorf("hour after the window %v", h)
+	}
+	// Its aerosols too are read by the last minutes, when CAMS has them.
+	s.Elevation, s.AOD = 0, map[int64]float64{s.End.Unix(): 0.3}
+	lines = mutTable(t, mutCapture(t, func() { Weather(cfg, s) }), "Forecast")
+	if f, want := strings.Fields(lines[len(lines)-1]), fmt.Sprintf("%.2f", atmos.ExtinctionCoeff(0, 0.3)); len(f) != 8 || f[4] != want {
+		t.Errorf("hour after the window %q, want extinction %s", lines[len(lines)-1], want)
 	}
 }
 

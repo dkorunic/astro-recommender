@@ -44,7 +44,7 @@ Single static binary; catalogues and time-zone data are embedded; no API key req
 
 - **Window**: astronomical dusk to dawn (`-twilight nautical` for −12°), narrowed with `-from`/`-to`; polar nights and date-line zones handled.
 - **Observability per minute**: altitude limits, Moon separation, `-horizon` profile, and field rotation on alt-az mounts.
-- **Score**: forecast sky quality × extinction × SNR against a pristine sky, summed over observable minutes.
+- **Score**: the share of a perfect dark night the window is worth: forecast sky quality × SNR² against a pristine sky, extinction included, summed over observable minutes.
 - **Sky model**: Krisciunas & Schaefer dark sky, Winkler (2022) moonlight, zodiacal and galactic light per target direction, solar-cycle airglow, lunar eclipses.
 - **Weather**: Open-Meteo cloud layers, rain, dew, gusts; 7Timer transparency; CAMS aerosols; seeing estimated from ECMWF upper-air levels and calibrated against ESO DIMM data.
 - **Filters** (`-filter`): dual, tri, quad, Hα, [O III], [S II], CLS, L-Pro. Each target is scored through each filter you own, and the best is named.
@@ -119,33 +119,33 @@ Location: 45.8150, 15.9820 (Mjesni odbor Zrinjevac, Gradska četvrt Donji grad, 
 Window:   2026-11-13 18:11 - 2026-11-14 05:11 (11h 00m)
 Moon:     19% illuminated, targets kept at least 19° away (down to 6° through a filter), sets 19:09
 Size:     4.1' - 44.7'
-Targets:  GaryImm, 1 comet brighter than mag 12.0
-Frame:    Celestron Origin Mark II (IMX678), 1.32° x 0.75°, 1.23"/px (3856 x 2180 px), 2.3 px per 2.9" star (well sampled), alt-az (field rotation limits large objects high up)
-Sky:      Bortle 6 (zenith 19.95 mag/arcsec²), extinction 0.23 (elevation 126 m, aerosols) mag/airmass, airglow 0.02 mag brighter (solar flux 112 sfu, 30-day mean)
+Targets:  GaryImm, 0 comets brighter than mag 12.0
+Frame:    Celestron Origin Mark II (IMX678), 1.32° x 0.75°, 1.23"/px (3856 x 2180 px), 1.5 px per 1.9" star (undersampled), alt-az (field rotation limits large objects high up)
+Sky:      Bortle 6 (zenith 19.95 mag/arcsec²), extinction 0.19-0.21 (elevation 126 m, aerosols) mag/airmass, airglow 0.02 mag brighter (solar flux 110 sfu, monthly mean)
 Filter:   dual (7 nm line bands)
 
 Forecast
-HOUR   CLOUD       LOW/MID/HIGH  TRANSP  EXT   SEEING  DEW SPREAD  WIND/GUST
-18:00  100% 0.3mm  18/99/99%     -       0.23  ~3.1"   4.1°C       4/12 km/h
-19:00  99%         0/98/99%      -       0.23  ~3.7"   3.7°C       5/7 km/h
-20:00  99%         0/99/99%      -       0.23  ~3.6"   3.0°C       5/7 km/h
-21:00  100%        0/99/100%     -       0.23  ~3.1"   2.3°C       3/7 km/h
-22:00  100%        0/100/100%    -       0.23  ~2.7"   1.8°C       2/1 km/h
-23:00  84%         0/67/100%     -       0.23  ~2.6"   1.5°C       1/1 km/h
-00:00  66%         0/33/100%     -       0.23  ~2.6"   1.3°C       1/1 km/h
-01:00  50%         0/0/100%      -       0.23  ~2.7"   1.1°C       1/5 km/h
-02:00  52%         10/0/94%      -       0.23  ~2.6"   0.9°C       2/5 km/h
-03:00  56%         21/0/89%      -       0.23  ~2.4"   0.8°C       2/5 km/h
-04:00  60%         31/0/83%      -       0.23  ~2.2"   0.7°C       3/5 km/h
-05:00  57%         41/0/55%      -       0.23  ~1.9"   0.4°C       3/5 km/h
+HOUR   CLOUD       GFS/ECMWF  LOW/MID/HIGH  TRANSP  EXT   SEEING  DEW SPREAD  WIND/GUST
+18:00  100% 0.1mm  100/100%   28/99/100%    -       0.21  ~2.2"   7.7°C       6/17 km/h
+19:00  100% 0.4mm  100/100%   21/100/100%   -       0.21  ~2.1"   4.8°C       7/16 km/h
+20:00  100%        100/100%   34/100/67%    -       0.20  ~1.9"   3.6°C       6/12 km/h
+21:00  100%        100/100%   0/100/89%     -       0.20  ~1.7"   3.2°C       5/10 km/h
+22:00  100%        100/100%   0/100/54%     -       0.19  ~1.6"   3.0°C       3/9 km/h
+23:00  97%         100/87%    7/87/79%      -       0.19  ~1.6"   2.7°C       3/9 km/h
+00:00  79%         73/52%     12/0/76%      -       0.19  ~1.6"   2.3°C       4/8 km/h
+01:00  0%          10/11%     0/0/0%        -       0.20  ~1.6"   1.7°C       3/8 km/h
+02:00  0%          5/3%       0/0/0%        -       0.19  ~1.6"   1.9°C       4/6 km/h
+03:00  0%          5/3%       0/0/0%        -       0.19  ~1.6"   2.1°C       3/5 km/h
+04:00  0%          0/11%      0/0/0%        -       0.19  ~1.6"   1.8°C       3/7 km/h
+05:00  0%          0/39%      0/0/0%        -       0.19  ~1.6"   1.7°C       3/6 km/h
 
 Targets, ranked by SCORE
-#  NAME     DESCRIPTION              TYPE              CON  RA       DEC     SIZE  UP    SCORE  OBSERVABLE   MAX ALT    SKY   MAG   SB    STAR       FILTER  PX    SUBS
-1  IC 1795  Fishhead Nebula          Emission Nebula   Cas  02 26.5  +62 03  30'   1.00  0.16   18:11-05:11  74° 22:53  19.7  -     -     -          dual    1462  ~739
-2  Sh2-254  Mushroom Nebula          Emission Nebula   Ori  06 12.0  +18 03  20'   0.63  0.16   22:17-05:11  62° 02:37  19.6  -     -     -          dual    974   ~474
-3  IC 63    Gamma Cassiopeia Nebula  Emission Nebula   Cas  00 59.5  +60 55  20'   0.97  0.15   18:11-04:53  75° 21:25  19.7  -     -     γ Cas 2.5  dual    974   ~802
-4  Sh2-174  Valentine Rose Nebula    Planetary Nebula  Cep  23 47.1  +80 49  10'   1.00  0.14   18:11-05:11  55° 20:13  19.7  14.7  -     -          dual    487   ~1087
-5  NGC 281  PacMan Nebula            Emission Nebula   Cas  00 52.9  +56 37  35'   0.92  0.14   18:11-04:19  79° 21:19  19.7  -     26.4  -          dual    1705  ~837
+#  NAME      DESCRIPTION                 TYPE             CON  RA       DEC     SIZE  UP    SCORE  OBSERVABLE   MAX ALT    SKY   MAG  SB    STAR       FILTER  PX    SUBS
+1  Sh2-254   Mushroom Nebula             Emission Nebula  Ori  06 12.0  +18 03  20'   0.63  0.33   22:17-05:11  62° 02:37  19.6  -    -     -          dual    974   ~212
+2  IC 1795   Fishhead Nebula             Emission Nebula  Cas  02 26.5  +62 03  30'   1.00  0.33   18:11-05:11  74° 22:53  19.7  -    -     -          dual    1462  ~342
+3  IC 63     Gamma Cassiopeia Nebula     Emission Nebula  Cas  00 59.5  +60 55  20'   0.97  0.29   18:11-04:53  75° 21:25  19.7  -    -     γ Cas 2.5  dual    974   ~377
+4  NGC 2024  Flame Nebula                Dark Nebula      Ori  05 41.7  -01 51  30'   0.50  0.28   23:22-04:52  42° 02:07  19.5  -    25.6  ζ Ori 2.0  dual    1462  ~203
+5  IC 434    Horsehead and Flame Nebula  Dark Nebula      Ori  05 41.0  -02 27  30'   0.49  0.28   23:25-04:47  42° 02:06  19.5  -    26.2  ζ Ori 2.0  dual    1462  ~203
 ```
 
 ### Output
@@ -157,7 +157,7 @@ Targets, ranked by SCORE
 | RA, DEC | J2000 `hh mm.m`, `±dd mm`; a comet's mid-window position |
 | SIZE | Major axis in arcminutes; `major x minor` with `-rotate` |
 | UP | Fraction of the window that meets all observability limits (uptonight's FOTO; JSON `foto`) |
-| SCORE | 0–1; decides the order. 1 is a perfect sky for the whole window |
+| SCORE | 0–1; decides the order. The share of a perfect dark night the window is worth: at 0.25 the stack reaches half the SNR of a night at 1. Green from 0.44, red to 0.11 (⅔ and ⅓ of a perfect night's SNR) |
 | OBSERVABLE | Longest unbroken observable stretch; `+` marks further, shorter ones |
 | MAX ALT | Highest altitude in the window and its time |
 | SKY | Mean sky brightness at the object while observable, V mag/arcsec², unfiltered |
@@ -438,13 +438,15 @@ Added to any list and scored alike, from MPC's [`CometEls.txt`](https://www.mino
 `-plan 2h` assigns one target to each 2-hour block (and a shorter last block), considering all ranked targets, not only the `-n` listed.
 
 ```
-TIME         NAME     DESCRIPTION          TYPE               SCORE  PEAK ALT
-20:08-22:08  IC 1396  Elephant's Trunk     Dark Nebula        0.67   78° 21:37
-22:08-00:08  Sh2-132  Lion Nebula          Wolf-Rayet Nebula  0.92   80° 22:17
-00:08-02:08  NGC 281  PacMan Nebula        Emission Nebula    0.66   79° 00:50
+TIME         NAME      DESCRIPTION          TYPE    BLOCK SCORE  PEAK ALT
+19:52-21:52  NGC 6946  Fireworks Galaxy     Galaxy  0.46         76° 19:58
+21:52-23:52  NGC 891   Outer Limits Galaxy  Galaxy  0.42         69° 23:51
+23:52-01:52  M 33      Triangulum Galaxy    Galaxy  0.45         75° 00:57
+01:52-03:52  M 31      Andromeda Galaxy     Galaxy  0.44         70° 01:52
+03:52-05:34  M 82      Cigar Galaxy         Galaxy  0.53         54° 05:33
 ```
 
-Greedy assignment per block, then local search (swaps, moves, replacements by unused targets) to a local optimum, modelled on [astrogo](https://github.com/TuSKan/astrogo)'s `SwapOptimizedStrategy`.
+The plan is the one with the highest total block score, each target used at most once (the assignment problem, solved exactly by the Hungarian method).
 
 ### Local horizon
 
@@ -508,14 +510,14 @@ flowchart LR
     T["Targets<br/>list or -targets, comets;<br/>-type, region,<br/>size, -skip"] --> G{"Observable<br/>this minute?<br/>altitude, horizon,<br/>Moon distance"}
     G -- "no: 0" --> M
     G -- yes --> Q["weather<br/>cloud, rain, dew,<br/>gusts, transparency"]
-    Q --> E["× extinction<br/>elevation,<br/>CAMS aerosols"]
+    Q --> E["× extinction²<br/>elevation,<br/>CAMS aerosols"]
     E --> S["× sky weight<br/>object vs sky: glow,<br/>zodiacal, Milky Way,<br/>moonlight; best -filter"]
     S --> M["mean over<br/>the window"]
     M --> F["× framing<br/>fill ÷ mosaic panels"]
     F --> R["SCORE, ranked<br/>-min-run drops<br/>short runs"]
 ```
 
-`SCORE = framing × Σ(weather × extinction × sky weight) / window minutes`, summed over observable minutes; mean altitude breaks ties. Every formula and source is in [MODELS.md](MODELS.md).
+`SCORE = framing × Σ(weather × extinction² × sky weight) / window minutes`, summed over observable minutes; mean altitude breaks ties. A minute counts by the SNR² it adds to a stack, so scores add up and one twice as high needs half the nights. Every formula and source is in [MODELS.md](MODELS.md).
 
 1. **Window.** Sun below the `-twilight` limit, searched from the site's solar noon.
 2. **Dropped before scoring.** Size outside limits, outside `-ra`/`-dec`, in `-skip`, or not of a `-type`.
@@ -532,12 +534,12 @@ flowchart LR
    | Transparency | 7Timer | class 1 → 8: ×1 → ×0.5, only for hours without CAMS AOD |
 
    Hours a source does not cover get the covered hours' mean, with a warning; a missing source counts as perfect sky. Weather does not affect UP or OBSERVABLE. Seeing does not affect SCORE; SUBS uses it to blur small objects. When no 60-minute run reaches 20% of a clear sky with seeing under 4″, the text report replaces the target table with the reason (`-json` and `-csv` still list targets).
-5. **Extinction.** `10^(−0.4 κ (X − 1))` with Pickering (2002) airmass, `κ = 0.1066 e^(−h/7996 m) + 0.029 + 1.086 AOD₅₅₀`. AOD comes from CAMS (about 5 days ahead, else 0.1), thinned by `e^(−Δz/1.5 km)` for the site's height above the model cell.
+5. **Extinction.** `10^(−0.4 κ (X − 1))` with Pickering (2002) airmass, `κ = 0.1066 e^(−h/7996 m) + 0.029 + 1.086 AOD₅₅₀`. It dims the signal, so the score takes it squared. AOD comes from CAMS (the nearest hour, about 5 days ahead, else 0.1), thinned by `e^(−Δz/1.5 km)` for the site's height above the model cell.
 6. **Sky brightness** at the target, each minute: zenith from `-sqm`, `-bortle`, DarkSkySites or 22.0; solar-cycle airglow (Noll et al. 2012, not with `-sqm`); Krisciunas & Schaefer (1991) brightening towards the horizon; zodiacal and galactic light for the direction (Leinert et al. 1998); moonlight after Winkler (2022) from phase, distance, altitudes and separation, dimmed in eclipses.
-7. **Sky weight.** `min(1, √((S + B_ref) / (S + B)))` with object surface brightness `S`, sky `B` and a pristine 22.0 sky `B_ref`, in linear units. Unknown `S` is sky-limited, `√(B_ref / B)`. Star clusters use no `S`, as their faint members are what a night changes.
+7. **Sky weight.** `min(1, (S + B_ref) / (S + B))`, an SNR² ratio, with object surface brightness `S`, sky `B` and a pristine 22.0 sky `B_ref`, in linear units. Unknown `S` is sky-limited, `B_ref / B`. Star clusters use no `S`, as their faint members are what a night changes.
 
    `S` comes from a measured V value, else measured B moved to V, else (`~`) magnitude over the ellipse of the axes for galaxies and nebulae without a star's or cluster's magnitude. Emission nebulae with an Hα flux (Frew et al. 2013 for planetaries; Finkbeiner 2003 for those of 30′ and more without a surface brightness) use its lines instead.
-8. **Filters.** Emission-line light is split by typical line ratios per type; the sky by glow, Rayleigh (λ⁻⁴) and aerosol (λ⁻¹·³) moonlight over 400–700 nm. Filtered weight: `min(1, √(w² (S + B_ref) / (w S + B_band)))`, with `w` the share of the object's light passed, and band-specific extinction. Each filter is worn all night; the highest gain wins, or with framing the fewest SUBS. The Moon limit shrinks down to 30% of the unfiltered one. Details: [MODELS.md](MODELS.md#nebula-filters).
+8. **Filters.** Emission-line light is split by typical line ratios per type; the sky by glow, Rayleigh (λ⁻⁴) and aerosol (λ⁻¹·³) moonlight over 400–700 nm. Filtered weight: `min(1, w² (S + B_ref) / (w S + B_band))`, with `w` the share of the object's light passed, and band-specific extinction. Each filter is worn all night; the highest gain wins, or with framing the fewest SUBS. The Moon limit shrinks down to 30% of the unfiltered one. Details: [MODELS.md](MODELS.md#nebula-filters).
 9. **Framing.** Full credit for 25–80% of the short side, falling linearly to 0 at no size and at the full short side; objects that do not fit are dropped. `-mosaic` tries every grid and divides by panel count. An object too large for any grid but with a known [core](internal/catalog/core.go) is framed at the core.
 
 SUBS is modelled in [MODELS.md](MODELS.md#sub-exposure-estimate). Weather ramps, framing curve, line ratios and typical surface brightnesses are heuristics; treat SCORE as an ordering, not an absolute measure.
@@ -603,13 +605,15 @@ Limits: no sky chart, telescope control or observing log; no asteroids, variable
 | MPC, COBS (comets) | no location | `-no-comets` |
 | NOAA SWPC (solar flux) | no location | `-no-solar` |
 
+A failed connection, a 429 or a 5xx is retried once.
+
 The time zone lookup is offline. In the terminal view and browser, DSS2 pictures come from CDS, else from the tiles of ESA's mirror of the same survey (`skies.esac.esa.int`, resampled locally), else from NASA SkyView; they receive the object's position only.
 
 In the browser, requests go from your browser. 7Timer, DarkSkySites and the airport reports go through the site's Cloudflare Worker, which holds the DarkSkySites key. The form's values, including unrounded coordinates, stay in the address after the `#`, which browsers do not send to the site. The hosted page loads Cloudflare Web Analytics (no cookies), whose beacon (2026.10.1, checked November 2026) strips both the query string and the fragment from the addresses it reports; Cloudflare can change that script.
 
 ## Credits
 
-- Planning ideas (airmass weighting, sky-brightness scoring, swap-optimised scheduling) and the extinction model (Rayleigh scattering scaled by elevation, ozone, aerosol from the optical depth) from [astrogo](https://github.com/TuSKan/astrogo) by TuSKan (MIT).
+- Planning ideas (airmass weighting, sky-brightness scoring) and the extinction model (Rayleigh scattering scaled by elevation, ozone, aerosol from the optical depth) from [astrogo](https://github.com/TuSKan/astrogo) by TuSKan (MIT).
 - [uptonight](https://github.com/mawinkler/uptonight) by Markus Winkler (MIT): the observability rules, the eight uptonight target lists in `internal/catalog/targets/` (corrections are recorded in CLAUDE.md), comet selection from MPC orbital elements, and the local horizon format. The default `GaryImm.yaml` is based on Gary Imm's top astrophotography targets and his Deep Sky Compendium.
 - Weather ideas from [astro-forecast](https://github.com/markusschierz/astro-forecast) by Markus Schierz: the precipitation gate on the sky factor, and an upper-air seeing estimate from Open-Meteo's pressure levels for hours 7Timer does not cover (its wind shear, jet and Richardson number index was this project's first estimate, since replaced by the calibrated Dewan Cn² model).
 - Moonlight details from [thorsky](https://github.com/jrthorstensen/thorsky) by John Thorstensen (BSD-2-Clause), the Python port of his skycalc: the opposition surge on the Moon's brightness (×1.35 at full, tapering linearly to none at 7°) and the Moon's brightness scaled by its distance relative to the mean 60.27 Earth radii.

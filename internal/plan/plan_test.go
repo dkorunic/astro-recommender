@@ -4,6 +4,7 @@
 package plan
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -11,32 +12,29 @@ import (
 	"github.com/dkorunic/astro-recommender/internal/scoring"
 )
 
-func TestImprovePlan(t *testing.T) {
-	// improvePlan fixes the greedy trap: target 0 is best in block 0, but only
-	// target 0 can fill block 1 while target 1 nearly matches it in block 0.
-	score := [][]float64{{5, 4}, {4.9, 0}}
-	greedy := greedyPlan(score, [][]float64{{60, 60}, {60, 0}}, 2)
-	if greedy[0] != 0 || greedy[1] != -1 {
-		t.Errorf("greedyPlan = %v, want [0 -1]", greedy)
-	}
-	if got := improvePlan(greedy, score); got[0] != 1 || got[1] != 0 {
-		t.Errorf("improvePlan = %v, want [1 0]", got)
+// Best target per block in turn would take target 0 for block 0, but only
+// target 0 can fill block 1 while target 1 nearly matches it in block 0.
+func TestAssign(t *testing.T) {
+	if got := assign([][]float64{{5, 4}, {4.9, 0}}, [][]float64{{60, 60}, {60, 0}}, 2); !slices.Equal(got, []int{1, 0}) {
+		t.Errorf("assign = %v, want [1 0]", got)
 	}
 }
 
-// A swap that would put a target into a block where it is not observable
-// (score 0) must drop it rather than recommend it: X scores 5 in block 0 and
-// 10 in block 1, Y scores 0 in block 0 and 3 in block 1.
-func TestImprovePlanNoZeroScore(t *testing.T) {
-	score := [][]float64{{5, 10}, {0, 3}}
-	pick := improvePlan(greedyPlan(score, [][]float64{{60, 60}, {0, 60}}, 2), score)
-	for b, j := range pick {
-		if j >= 0 && score[j][b] == 0 {
-			t.Errorf("block %d got target %d, which scores 0 there (plan %v)", b, j, pick)
-		}
+// A target is never placed in a block where it is not observable (score 0):
+// X scores 5 in block 0 and 10 in block 1, Y 0 and 3.
+func TestAssignNoZeroScore(t *testing.T) {
+	if got := assign([][]float64{{5, 10}, {0, 3}}, [][]float64{{60, 60}, {0, 60}}, 2); !slices.Equal(got, []int{-1, 0}) {
+		t.Errorf("assign = %v, want [-1 0]", got)
 	}
-	if pick[1] != 0 {
-		t.Errorf("plan = %v, want X (0) in block 1 where it scores 10", pick)
+}
+
+// Three blocks whose best plan is a rotation of three targets, which no swap
+// of two reaches from the best target per block in turn.
+func TestAssignRotation(t *testing.T) {
+	score := [][]float64{{10, 9, 0}, {0, 8, 7.5}, {9.5, 0, 6}}
+	alt := [][]float64{{60, 60, 0}, {0, 60, 60}, {60, 0, 60}}
+	if got := assign(score, alt, 3); !slices.Equal(got, []int{2, 0, 1}) {
+		t.Errorf("assign = %v, want [2 0 1]", got)
 	}
 }
 

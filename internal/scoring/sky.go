@@ -382,8 +382,8 @@ func BuildSky(cfg *config.Config, f Forecast, start, end time.Time) Sky {
 		if s.Eclipse != nil {
 			s.MoonLight[i].NL *= s.Eclipse[i].Light
 		}
-		// Cloud, temperature, dew point, wind and the upper-air seeing are
-		// Open-Meteo's values at the hour, so a minute takes the nearest
+		// Cloud, temperature, dew point, wind, the upper-air seeing and the
+		// aerosols (camsAt) are Open-Meteo's values at the hour, so a minute takes the nearest
 		// hour's (a cloud bank arrives half an hour sooner than read from the
 		// hour before); gusts and rain are over the hour that starts at the
 		// key (hourly.weather shifts them), so the minute's own hour, its
@@ -401,7 +401,7 @@ func BuildSky(cfg *config.Config, f Forecast, start, end time.Time) Sky {
 		// them twice, so it weighs only the hours without CAMS (-extinction,
 		// a failed or out-of-range fetch).
 		a, astroOK := s.Astro[weather.AstroKey(t)]
-		switch _, cams := s.AOD[t.Truncate(time.Hour).Unix()]; {
+		switch _, cams := s.camsAt(t); {
 		case cams:
 			transp[i], transpOK[i] = 1, true
 		case astroOK:
@@ -581,7 +581,7 @@ func (s *Sky) Why(t time.Time) string {
 	for _, v := range k {
 		keep *= v
 	}
-	_, cams := s.AOD[t.Unix()]
+	_, cams := s.camsAt(t)
 	if a, ok := s.Astro[weather.AstroKey(t)]; ok && !cams {
 		tr := ramp(float64(a.Transparency), 1, 8, 0.5)
 		costs, keep = append(costs, cost{fmt.Sprintf("transparency %d/8", a.Transparency), tr}), keep*tr
@@ -647,15 +647,16 @@ func (s *Sky) UsableNeed() int { return min(int(MinUsable/time.Minute), len(s.Qu
 
 // LastHour is the last forecast hour the window's minutes read: the hour
 // the last minute rounds to when the forecast has it (BuildSky takes cloud
-// from the nearest hour), which starts at or after End, else the last
-// minute's own. Before Start's hour for an empty grid.
+// and aerosols from the nearest hour), which starts at or after End, else the
+// last minute's own. Before Start's hour for an empty grid.
 func (s *Sky) LastHour() time.Time {
 	if len(s.Grid) == 0 {
 		return s.Start.Truncate(time.Hour).Add(-time.Hour)
 	}
 	last := s.Grid[len(s.Grid)-1]
 	if r := last.Round(time.Hour); r.After(last) {
-		if _, ok := s.Weather[r.Unix()]; ok {
+		_, cloud := s.Weather[r.Unix()]
+		if _, aerosols := s.AOD[r.Unix()]; cloud || aerosols {
 			return r
 		}
 	}
@@ -680,7 +681,7 @@ func (s *Sky) ConditionsAt(t time.Time) Conditions {
 	return c
 }
 
-// ExtinctionAt returns the extinction for time t: from that hour's aerosol
+// ExtinctionAt returns the extinction for time t: from its (camsAt) aerosol
 // optical depth when known, typicalAOD when only the elevation is known,
 // and fallback otherwise (or when -extinction was given, as elevation is NaN then).
 func (s *Sky) ExtinctionAt(t time.Time, fallback float64) float64 {
@@ -740,12 +741,24 @@ func (s *Sky) ozone(i int) float64 {
 	return min(atmos.OzoneExtinction, s.Ext[i])
 }
 
-// aodAt returns the hour's aerosol optical depth above the site: CAMS's
+// camsAt returns CAMS's aerosol optical depth for time t, a value at the
+// hour like the cloud: the nearest hour's, else that of the hour that contains
+// t; false without either.
+func (s *Sky) camsAt(t time.Time) (float64, bool) {
+	if aod, ok := s.AOD[t.Round(time.Hour).Unix()]; ok {
+		return aod, true
+	}
+	aod, ok := s.AOD[t.Truncate(time.Hour).Unix()]
+
+	return aod, ok
+}
+
+// aodAt returns the aerosol optical depth above the site at time t: CAMS's
 // over the ground of its cell (AODElevation; the site's when unknown, as
 // it was before), else TypicalAOD over sea level, each thinned by
 // atmos.AerosolAbove for the height the site stands above it.
 func (s *Sky) aodAt(t time.Time) float64 {
-	if aod, ok := s.AOD[t.Truncate(time.Hour).Unix()]; ok {
+	if aod, ok := s.camsAt(t); ok {
 		if math.IsNaN(s.AODElevation) {
 			return aod
 		}

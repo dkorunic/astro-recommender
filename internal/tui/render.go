@@ -303,7 +303,7 @@ func (m *model) plan(w, rows int) string {
 		name, score := t.style(t.muted).Render("no target"), ""
 		if s.Name != "" {
 			name = t.style(t.strong).Render(s.Name)
-			score = t.style(t.grade(s.Score, 0.66, 0.33)).Render(fmt.Sprintf("%.2f", s.Score))
+			score = t.style(t.grade(s.Score, scoring.GoodScore, scoring.PoorScore)).Render(fmt.Sprintf("%.2f", s.Score))
 		}
 		line := t.style(t.muted).Render(m.clock(s.From)) + " " + name
 		line = ansi.Truncate(line, w-5, "…")
@@ -682,7 +682,7 @@ func (d delegate) Render(w io.Writer, lm list.Model, index int, li list.Item) {
 		bar = t.style(t.accent).Render("▌ ")
 		name = t.style(t.accent).Bold(true).Render(c.Name)
 	}
-	score := t.style(t.grade(c.Score, 0.66, 0.33)).Bold(true).Render(fmt.Sprintf("%.2f", c.Score))
+	score := t.style(t.grade(c.Score, scoring.GoodScore, scoring.PoorScore)).Bold(true).Render(fmt.Sprintf("%.2f", c.Score))
 	line1 := bar + t.style(t.accent).Render(fmt.Sprintf("#%-3d", it.i+1)) + name +
 		t.style(t.muted).Render(" · "+strings.Join(nonEmpty(c.Desc, c.Type), " · "))
 	line1 = ansi.Truncate(line1, width-lipgloss.Width(score)-1, "…")

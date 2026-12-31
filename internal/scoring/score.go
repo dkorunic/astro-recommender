@@ -29,7 +29,7 @@ type Result struct { // betteralign:ignore (embedded target first, per embeddeds
 	Obs     []bool        // per grid minute, observable; as Alt (a minute's weight can be 0 under rain)
 	Runs    int           // continuous observable stretches
 	Foto    float64       // fraction of time observable
-	Score   float64       // foto weighted by clouds, moonlight and framing
+	Score   float64       // share of a perfect night's SNR² the window is worth, x framing
 	Frame   float64       // framing factor (1 without framing), divided among the mosaic's panels
 	Mosaic  config.Mosaic // the grid Frame was scored on; zero without framing
 	Filter  string        // the -filter choice that scored best, "" when none beat no filter
@@ -41,6 +41,14 @@ type Result struct { // betteralign:ignore (embedded target first, per embeddeds
 	// value, and the 64-byte Estimate inline cost BenchmarkPipeline 4%.
 	Exposure *Estimate
 }
+
+// GoodScore and PoorScore are the SCORE colours' bounds, green from the first
+// and red to the second: a window worth enough of a perfect night for two
+// thirds and one third of its SNR, which grows as the score's square root.
+const (
+	GoodScore = 4.0 / 9
+	PoorScore = 1.0 / 9
+)
 
 // Score scores every target within the size limits and returns the
 // observable ones, best first. perMinute keeps each result's per-minute
@@ -354,10 +362,12 @@ func scoreTarget(cfg *config.Config, s *Sky, tg catalog.Target, ts []*tally, mos
 			}
 			rho = math.Acos(c) / deg
 		}
-		// SNR in a fixed time goes as signal/sqrt(signal+sky), relative to the
-		// same object under a pristine dark sky: an object much brighter than
-		// the sky loses nothing, a faint or unknown one (objNL = 0) is
-		// sky-limited, sqrt(RefNL/(k·sky)). Through a filter, the filtered
+		// A minute adds SNR² to the stack, signal²/(signal+sky), here against
+		// the same object under a pristine dark sky: an object much brighter
+		// than the sky loses nothing, a faint or unknown one (objNL = 0) is
+		// sky-limited, RefNL/sky. Extinction dims the signal, so it counts
+		// squared; Quality is the share of the minute's subs that is usable,
+		// as Subs takes it, so it does not. Through a filter, the filtered
 		// weight with the bands' own extinction (their Rayleigh and aerosol
 		// parts scale with wavelength); the sky is then the sum of its parts
 		// (SkyBrightnessLit's to rounding), computed once for every filter.
@@ -396,7 +406,7 @@ func scoreTarget(cfg *config.Config, s *Sky, tg catalog.Target, ts []*tally, mos
 					trans = atmos.Transmission(air, s.Ext[i]+s.ExtRayleigh[i]*lineRay+s.ExtAerosol[i]*lineAer)
 					kb = s.Ext[i] + s.ExtRayleigh[i]*lineRay + s.ExtAerosol[i]*lineAer
 				}
-				gain = math.Sqrt(objRef / (objNL + sb))
+				gain = objRef / (objNL + sb)
 			}
 			if len(t.chans) > 0 {
 				if blur < 0 {
@@ -408,7 +418,7 @@ func scoreTarget(cfg *config.Config, s *Sky, tg catalog.Target, ts []*tally, mos
 			}
 			// The conversions round the weights before add, now inlined, sums
 			// them: fused into its sums (FMA) they would move SCORE's last bits.
-			t.add(i, a, float64(s.Quality[i]*trans*min(1, gain)), float64(s.Quality[i]*trans*gain), mag)
+			t.add(i, a, float64(s.Quality[i]*trans*trans*min(1, gain)), float64(s.Quality[i]*trans*trans*gain), mag)
 		}
 	}
 	r.MaxAlt, r.MaxAt = math.Asin(maxSin)/deg, s.Grid[maxAt]
@@ -769,16 +779,16 @@ func broadBands(bands [][2]float64) filterBands {
 // scoreTarget and Subs move an emission-line target's extinction by.
 var cameraPass = broadBands(cameraBand)
 
-// gain is the filter's SNR against the same object unfiltered under a
+// gain is the filter's SNR² against the same object unfiltered under a
 // pristine sky, uncapped: the target's signal is w of it, the sky the bands'
-// share of each part, so SNR² goes as (w·S)²/(w·S + sky in the bands)
+// share of each part, so it goes as (w·S)²/(w·S + sky in the bands)
 // against S²/(S + RefNL) for the reference. scoreTarget caps it at 1, the
-// counterpart of the broadband min(1, √(objRef/(objNL + k·sky))): a minute
+// counterpart of the broadband min(1, objRef/(objNL + sky)): a minute
 // as good as unfiltered under a pristine sky.
 func (fp filterPass) gain(objNL, objRef, glow, rayleigh, mie float64) float64 {
 	sky := fp.glow*glow + fp.rayleigh*rayleigh + fp.mie*mie
 
-	return math.Sqrt(fp.w * fp.w * objRef / (fp.w*objNL + sky))
+	return fp.w * fp.w * objRef / (fp.w*objNL + sky)
 }
 
 // minMoonK floors moonK: near the Moon its halo and the gradients across the

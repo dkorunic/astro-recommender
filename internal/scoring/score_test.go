@@ -411,7 +411,7 @@ func TestScoreFilter(t *testing.T) {
 	// filtered weight is the broadband one at that k.
 	fp := filterPass{w: 1, glow: 0.3, rayleigh: 0.3, mie: 0.3}
 	objNL, objRef := atmos.NanoLamberts(21), atmos.NanoLamberts(21)+s.RefNL
-	if got, want := min(1, fp.gain(objNL, objRef, 400, 500, 100)), math.Sqrt(objRef/(objNL+0.3*1000)); math.Abs(got-want) > 1e-12 {
+	if got, want := min(1, fp.gain(objNL, objRef, 400, 500, 100)), objRef/(objNL+0.3*1000); math.Abs(got-want) > 1e-12 {
 		t.Errorf("weight = %v, want the broadband %v", got, want)
 	}
 	// The Moon limit: through a 7 nm Hα or dual-band filter an H II region

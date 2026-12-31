@@ -20,11 +20,12 @@ How astro-recommender compares with other target-selection tools. Other tools' d
 
 ## What astro-recommender does differently
 
-- **Sky against the object.** Each minute: `√((S + B_ref)/(S + B))`, with B from the zenith sky, solar-cycle airglow, zodiacal and galactic light per direction and Winkler (2022) moonlight, and S a measured surface brightness where a catalogue has one (`TestScoreSurfaceBrightness`).
+- **Sky against the object.** Each minute counts by the SNR² it adds, `(S + B_ref)/(S + B)` of a pristine sky's, with B from the zenith sky, solar-cycle airglow, zodiacal and galactic light per direction and Winkler (2022) moonlight, and S a measured surface brightness where a catalogue has one (`TestScoreSurfaceBrightness`).
 - **Forecast weights minutes.** Cloud by layer, rain, dew and gusts scale each minute instead of gating the night. Uncovered hours get the covered hours' mean, with a warning. GFS's and ECMWF's cloud is shown beside the scored `best_match`, hours 40 points apart flagged; the ECMWF ensemble's fog chance (members at RH ≥ 95%) is shown beside the dew spread, and its clear chance (members at 30% cloud or less) beside CLOUD.
 - **Extinction from forecast aerosols.** Per hour: Rayleigh by elevation, ozone, CAMS AOD above the site, Pickering airmass.
 - **Filters as a spectral model.** Line ratios by type, sky split into glow, Rayleigh and aerosol moonlight, per-band extinction, band shift in fast beams (`-filter-std`, fitted to Chroma's curves). Each filter you own is scored as worn all night; the best, or with framing the fewest-subs one, is named (`TestScoreFilter`: H II Hα > dual-band > CLS > L-Pro > none; planetaries dual-band > Hα > [O III] > CLS > L-Pro > none; galaxies and clusters never filtered).
 - **SUBS per target.** Subs for SNR 5, 10, 20 from the same per-minute sky, with aperture, obstruction, throughput, QE, read noise, dark current at the night's temperature, seeing and optics blur, stacking mode, flat residual ceiling, and per-channel colour response (21 smart telescopes, 45 sensors).
+- **Night plan.** `-plan` blocks get the assignment with the highest total score, not a greedy one (`TestMutAssignOptimal`).
 - **Framing and mosaics in the score.** Frame fill scales the score, mosaics share it among panels (`TestMaxFramed`).
 - **Field rotation.** On alt-az mounts, minutes whose sub trails the object's edge past a star's FWHM are not observable.
 - **Tested positions.** Sun, Moon, sidereal time, precession, galactic coordinates and scored altitudes against IAU SOFA (`TestSOFA`, `TestSOFAGalactic`, `TestScoreSOFA`; [limits](README.md#accuracy)).

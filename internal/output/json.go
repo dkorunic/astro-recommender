@@ -233,7 +233,7 @@ func JSON(cfg *config.Config, s *scoring.Sky, place string, slots []plan.Slot, r
 	for t := s.Start.Truncate(time.Hour); forecastFetched(s) && !t.After(s.LastHour()); t = t.Add(time.Hour) {
 		own := ownHour(s, t)
 		hour := map[string]any{"hour": t.In(cfg.Loc)}
-		if own {
+		if extinctionRead(s, t) {
 			hour["extinction"] = s.ExtinctionAt(t, cfg.Extinction)
 		}
 		if h, ok := s.Weather[t.Unix()]; ok {
