@@ -27,7 +27,7 @@ Formulas, sources and simplifications behind the ranking. Usage is in the [READM
 The night is sampled on a **1-minute grid**. Target-independent values (sidereal time, Moon position and light, extinction, weather quality) are computed once per minute (`scoring.Sky`); each target then walks the grid (`scoring.scoreTarget`):
 
 ```math
-w_i \;=\; \underbrace{Q_i}_{\text{weather}} \;\times\; \underbrace{T(h_i,\kappa_i)^2}_{\text{extinction}} \;\times\; \underbrace{W_{\text{sky}}(S, B_i)}_{\text{sky glow vs. object}}
+w_i \;=\; \underbrace{Q_i}_{\text{weather}} \;\times\; \underbrace{T_i^2\,\frac{S + B_{\text{ref}}}{T_i S + B_{\text{ref}}}}_{\text{extinction}} \;\times\; \underbrace{W_{\text{sky}}(T_i S, B_i)}_{\text{sky glow vs. object}}
 ```
 
 ```math
@@ -36,14 +36,14 @@ w_i \;=\; \underbrace{Q_i}_{\text{weather}} \;\times\; \underbrace{T(h_i,\kappa_
 \text{UP} \;=\; \frac{\#\,\text{observable minutes}}{N}
 ```
 
-N is the window length in minutes. Each factor lies in 0–1. A minute counts by the SNR² it adds to a stack, against the same minute under a perfect dark sky at the zenith: SNR² adds over subs, SNR does not. SCORE is then the share of a perfect night the window is worth, and √SCORE its share of that night's SNR; the colours turn at ⅔ and ⅓ of it (`GoodScore` 4/9, `PoorScore` 1/9). T dims the signal, so it enters squared; Q is the share of the minute's subs that is usable, as in [SUBS](#sub-exposure-estimate), so it does not.
+N is the window length in minutes. Each factor lies in 0–1. A minute counts by the SNR² it adds to a stack, against the same minute under a perfect dark sky at the zenith: SNR² adds over subs, SNR does not. SCORE is then the share of a perfect night the window is worth, and √SCORE its share of that night's SNR; the colours turn at ⅔ and ⅓ of it (`GoodScore` 4/9, `PoorScore` 1/9). T dims the signal, not the sky, so it enters squared for an object fainter than the sky and once for one far brighter; Q is the share of the minute's subs that is usable, as in [SUBS](#sub-exposure-estimate), so it does not.
 
 | Symbol | Meaning | Section |
 |---|---|---|
 | h | target altitude | [Time and positions](#time-and-positions) |
 | Q | weather quality (cloud, rain, dew, gusts, transparency) | [Weather](#weather) |
 | κ | extinction coefficient, mag per airmass | [Atmosphere and sky](#atmosphere-and-sky) |
-| T | fraction of light surviving extinction, relative to the zenith | [Atmosphere and sky](#atmosphere-and-sky) |
+| T | fraction of light surviving extinction, relative to the zenith of a night of typical aerosols | [Atmosphere and sky](#atmosphere-and-sky) |
 | B | sky brightness at the target (light pollution and airglow, with the solar cycle + zodiacal and galactic light + moonlight) | [Atmosphere and sky](#atmosphere-and-sky) |
 | S | the object's own surface brightness | [Object surface brightness](#object-surface-brightness) |
 | w, f | through a `-filter`: the target's share of light in its bands, and the bands' share of each part of the sky | [Nebula filters](#nebula-filters), [Broadband filters](#broadband-filters) |
@@ -226,11 +226,14 @@ A comet has one position per minute (`Target.Track`), no size limits or framing,
 X(h) = \frac{1}{\sin\!\big(h + 244/(165 + 47\,h^{1.1})\big)}
 ```
 
-**Transmission** relative to the zenith:
+**Transmission** relative to the zenith of a night of typical aerosols (`atmos.Hazed`):
 
 ```math
-T(h,\kappa) = 10^{-0.4\,\kappa\,(X(h)-1)}
+T(h,\kappa) = 10^{-0.4\,[\kappa\,(X(h)-1)\,+\,H]} ,\qquad
+H = 1.086\,\max\!\big(0,\ \text{AOD} - 0.1\,e^{-z/1.5\,\text{km}}\big)
 ```
+
+<a id="haze"></a>**Haze** H (`Sky.Haze`) is what CAMS's aerosols take at the zenith past typical ones at the site's height z. κ(X − 1) alone leaves that out, so AOD 1.0 once cost a target near the zenith nothing while SUBS asked for six times the subs. T² at the zenith: AOD 0.3 0.67, 0.6 0.37, 1.0 0.17. Cleaner air than typical gains nothing. H is 0 without CAMS, where 7Timer's class [stands in](#weather), and with a fixed `-extinction`, whose zenith loss SCORE leaves out (SUBS counts it). In a filter's band, or for an emission-line target's lines, H scales as the aerosol part of κ.
 
 **Extinction coefficient** at 550 nm:
 
@@ -382,7 +385,7 @@ Q = (1 - C)\cdot
 - **Gust** counts at most 3× the hour's mean wind, a cap never below 20 km/h (`Gust`); mountain grid points forecast 5–10×.
 - **Fog**: saturated air (dew-point spread under 1 °C) or forecast visibility under 5 km (WMO mist; fog under 1 km). Model visibility misses much radiation fog, hence the spread too; unknown visibility does nothing.
 - **Rain**: unknown does nothing. Open-Meteo's gusts and precipitation are over the preceding hour, so each hour reads the next entry. Cloud, temperature, dew, wind, seeing and aerosols come from the nearest hour.
-- **Transparency**: [7Timer!][7timer] (3-hourly, about 3 days), only for hours without CAMS AOD, whose haze the extinction already charges.
+- **Transparency**: [7Timer!][7timer] (3-hourly, about 3 days), only for hours without CAMS AOD, whose haze the extinction already charges, off the zenith (κ) and at it ([H](#haze)).
 - **Other models** (display only): GFS (`gfs_seamless`) and ECMWF IFS 0.25 (`ecmwf_ifs025`) effective cloud by the same formula, beside `best_match` (a regional model where one covers the hour: over central Europe ICON-D2 for two days, then ICON-EU). An hour where one differs by 40 points or more, both rounded to the percent shown, is flagged; the score keeps `best_match`.
 - **Fog chance** (display only): the share of ECMWF ENS members (Open-Meteo's ensemble API, `ecmwf_ifs025`, 51 members, 15 days) with 2 m relative humidity ≥ 95% per hour, over the members known (an hour with fewer than half known is left out). Shown from 30%, flagged from 50%, Parde et al. 2022's probability threshold (Atmosphere 13, 1608: a 21-member WRF ensemble's fog forecast at Delhi, hit rate 0.95 against 31 of 39 events for its control run). Radiation fog is tens of metres deep and set by soil moisture and terrain the models smooth away, so one run's humidity (`best_match`'s, which the saturation gate reads) rarely saturates where the ensemble's spread does. Rules on one run's fields (dew-point depression, crossover, the Fog Stability Index 4T₂ₘ − 2(T₈₅₀ + Td₂ₘ) + W₈₅₀) did not separate fog nights from clear ones in December 2026 tests at Zagreb and Osijek: the inversion holds every winter night.
 - **Clear chance** (display only): from the same ensemble request, the share of members whose layers, combined as CLOUD's effective cover (high cloud at full weight), are at most 30% (`weather.ClearCloud`, where CLOUD turns green), over the members with all three layers known (half needed, as the fog chance). It shows how sure one run is: `best_match`'s regional models can hold a stratus deck the ensemble splits on.
@@ -426,6 +429,14 @@ W_{\text{sky}} = \min\!\Bigg(1,\ \frac{S + B_{\text{ref}}}{S + B}\Bigg)
 ```
 
 S ≫ B gives W ≈ 1; S ≪ B or unknown S gives `B_ref / B`.
+
+Extinction dims the object, not the sky measured on the ground, so S here is T·S, and the object under the pristine sky at the same altitude keeps
+
+```math
+E = T^2\,\frac{S + B_{\text{ref}}}{T\,S + B_{\text{ref}}}
+```
+
+of the zenith's SNR²: T² for a faint or unknown S, T for S ≫ B_ref. The cap in W stays against that same altitude's pristine sky, so a filter under a dark sky does not hide the altitude.
 
 ### Nebula filters
 
@@ -482,7 +493,7 @@ w is the photon share in the filter's bands, every line a band reaches: a 7 nm H
 W_{\text{filter}} = \min\!\Bigg(1,\ \frac{w^2\,(S + B_{\text{ref}})}{w\,S + f_{\text{glow}}B_{\text{glow}} + f_{\text{R}}B_{\text{R}} + f_{\text{M}}B_{\text{M}}}\Bigg)
 ```
 
-With w = 1 and f = 1 this is the broadband weight.
+S is the object's light as extinction in the band leaves it, T·S. With w = 1 and f = 1 this is the broadband weight.
 
 **Extinction in the bands:**
 
@@ -494,7 +505,7 @@ Ozone is held at 550 nm. A multi-band filter takes the mean weighted by light pa
 
 **A list of filters.** Each choice that passes some of the target's light is scored as worn all night, in one pass over the grid. FILTER (`Result.Filter`) is the one that gains most, no filter on a tie:
 
-- without a camera model: the largest uncapped weight, Σ Q·T²·(SNR² ratio);
+- without a camera model: the largest uncapped weight, Σ Q·E·(SNR² ratio);
 - with framing and an `ExposureSB`: the fewest subs for the good level, over the choice's own observable minutes (`subsGain` = m(1 − L²/C), [below](#sub-exposure-estimate)).
 
 The capped weight would saturate at 1 for every helpful filter under a dark sky, and the total Σ Q·SNR²_sub would reward a filter for the extra moonlit minutes its Moon limit admits.
@@ -527,11 +538,11 @@ Extinction is the band mean (continuum) or the passed lines' (`moonK` as above: 
 ### Putting it together
 
 ```math
-w_i = Q_i \cdot T(h_i,\kappa_{\lambda,i})^2\, W_i ,\qquad
+w_i = Q_i \cdot T_i^2\,\frac{S + B_{\text{ref}}}{T_i S + B_{\text{ref}}}\, W_i(T_i S) ,\qquad T_i = T(h_i,\kappa_{\lambda,i}) ,\qquad
 \text{SCORE} = F_{\text{frame}}\cdot\frac{1}{N}\sum_i w_i\ \ \text{for the choice that gains most}
 ```
 
-Each choice is summed over its own observable minutes, with κ_λ the band's, or unfiltered V's (continuum) or the lines' (emission-line). Sorted by SCORE; mean altitude breaks ties. Extinction does not also dim S.
+Each choice is summed over its own observable minutes, with κ_λ the band's, or unfiltered V's (continuum) or the lines' (emission-line). Sorted by SCORE; mean altitude breaks ties.
 
 <a id="emission-line-light"></a>**Emission-line light from V** (`scoring.lightNL`). V measures the lines only in part and includes stars and continuum:
 
@@ -748,7 +759,7 @@ Published forecasts for Paranal: [Cuevas et al. 2024][cuevas] 0.30″, r 0.41; [
 
 `internal/plan`, with `-plan`
 
-Blocks of `-plan` length, at most one target each, each target at most once. A block's value is the sum of the target's weights in it × frame score.
+Blocks of `-plan` length, at most one target each, each target at most once. A remainder of half a block or more is a shorter last block; a shorter one joins the block before it. A block's value is the sum of the target's weights in it × frame score.
 
 The plan is the assignment with the highest total, found exactly by the Hungarian method (`plan.assign`: [Kuhn 1955][kuhn], shortest augmenting paths over potentials, O(blocks² × targets)). Mean altitude in the block breaks ties, then the ranking. A target is never placed where it scores 0; the block stays empty instead.
 
@@ -829,6 +840,8 @@ The project's own judgment, not measurements:
 | Rain gate | 0 → 0.1 mm/h, × 1 → 0 | nobody images in rain |
 | Washed-out night | no 60 minutes in a row at Q ≥ 0.2 with zenith seeing < 4″ | a fifth of a clear sky is no imaging, nor are 4″ stars at the Origin's 1.2″/px, nor a half-hour gap in the cloud; the forecast table still shows the night, with the hour after the window when its last half hour reads it |
 | Transparency ramp | 7Timer 1 → 8, × 1 → 0.5, only without CAMS aerosols | haze dims but does not stop imaging; CAMS's is in the extinction |
+| Haze at the zenith | CAMS aerosols past AOD 0.1 (at sea level) | the perfect night SCORE is a share of has typical air, so ordinary nights lose nothing; a clear night cleaner than that gains nothing |
+| Plan remainder | under half a block joins the last | minutes on a target of their own are not worth the slew and focus |
 | Aerosol scale height | 1.5 km, from the IFS cell's ground up | Hayes & Latham (1975); CALIOP 1.5–2 km over land |
 | SUBS levels for a faint object | Levels × √(S/B_ref) below a pristine sky's brightness | reported totals grow as 1/S, not a fixed SNR's 1/S² ([Sub-exposure estimate](#sub-exposure-estimate)) |
 | Frame fill | full credit at 25–80% of the short side | small objects lack detail, tight ones lack margin |

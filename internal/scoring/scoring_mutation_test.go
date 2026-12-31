@@ -557,9 +557,20 @@ func TestMutBuildSkyGaps(t *testing.T) {
 	if math.Abs(s.Quality[0]-0.8) > 1e-12 || math.Abs(s.Quality[61]-0.8*0.5) > 1e-12 {
 		t.Errorf("transparency over CAMS %v, without %v", s.Quality[0], s.Quality[61])
 	}
+	// Haze is CAMS's aerosols past the typical at the site's height; minutes
+	// without CAMS have 7Timer's class instead.
+	f.AODElevation = 0
+	s = BuildSky(cfg, f, start, start.Add(2*time.Hour))
+	if want := atmos.AerosolExtinction((0.4 - atmos.TypicalAOD) * thin); math.Abs(s.Haze[0]-want) > 1e-12 || s.Haze[60] != 0 {
+		t.Errorf("haze %v, want %v; without CAMS %v, want 0", s.Haze[0], want, s.Haze[60])
+	}
+	f.AOD[start.Unix()] = 0.03
+	if s = BuildSky(cfg, f, start, start.Add(2*time.Hour)); s.Haze[0] != 0 {
+		t.Errorf("clean air's haze %v, want 0", s.Haze[0])
+	}
 	cfg.SQM, cfg.Bortle = 20.5, 5
 	s = BuildSky(cfg, NoForecast(), start, start.Add(time.Hour))
-	if s.Quality[0] != 1 || s.Ext[0] != 0.2 || math.Abs(s.ZenithNL-atmos.NanoLamberts(20.5)) > 1e-9 {
+	if s.Quality[0] != 1 || s.Ext[0] != 0.2 || s.Haze[0] != 0 || math.Abs(s.ZenithNL-atmos.NanoLamberts(20.5)) > 1e-9 {
 		t.Errorf("no forecast %v %v", s.Quality[0], s.Ext[0])
 	}
 }
@@ -825,5 +836,74 @@ func TestMutFilterAllNight(t *testing.T) {
 	}
 	if r, _ := mutOne(t, cfg, s, tg, true); r.Filter != "" || r.Score != plain.Score {
 		t.Errorf("filter %q score %v, want none and the unfiltered %v", r.Filter, r.Score, plain.Score)
+	}
+}
+
+// Haze dims a target at the zenith too, which the zenith-relative
+// extinction does not: SNR² falls by 10^(-0.8 haze) at every altitude, in a
+// filter's band (and an emission target's lines) by its share of the
+// aerosol part.
+func TestMutHaze(t *testing.T) {
+	const haze = 0.5
+	gal := mutTarget("G", 90.5, 0)
+	neb := catalog.Target{Name: "N", Type: "Emission Nebula", RADeg: 90.5, Size: 20}
+	plain, ha := mutCfg(), mutCfg()
+	ha.Filter = "ha"
+	for _, c := range []struct {
+		cfg  *config.Config
+		what string
+		tg   catalog.Target
+		aer  float64
+		zen  float64
+	}{
+		{plain, "galaxy", gal, 1, 22},
+		{plain, "nebula", neb, broadPasses(neb, neb.Photons(), cameraBand).aer, 22},
+		{ha, "nebula through Hα", neb, passes(ha, neb, "ha").aer, 19}, // bright enough for a filter
+	} {
+		s := mutSky(141)
+		s.ZenithNL = atmos.NanoLamberts(c.zen)
+		clean, _ := mutOne(t, c.cfg, s, c.tg, true)
+		s.Haze = make([]float64, len(s.Grid))
+		s.Haze[41], s.Haze[75] = haze, haze // 40.5° and 74.5°
+		hazy, _ := mutOne(t, c.cfg, s, c.tg, true)
+		if hazy.Filter != c.cfg.Filter {
+			t.Fatalf("%s: filter %q", c.what, hazy.Filter)
+		}
+		for _, i := range []int{41, 75} {
+			if got, want := hazy.Weight[i]/clean.Weight[i], math.Pow(10, -0.8*haze*c.aer); math.Abs(got-want) > 1e-9 {
+				t.Errorf("%s, minute %d: haze keeps %v of the weight, want %v", c.what, i, got, want)
+			}
+		}
+		if hazy.Weight[50] != clean.Weight[50] {
+			t.Errorf("%s: a clean minute moved", c.what)
+		}
+	}
+}
+
+// Extinction dims the object, not the sky: SNR² goes as (T·S)²/(T·S + sky),
+// so an object far brighter than the sky loses T, a faint one T².
+func TestMutExtinctionObjectLimited(t *testing.T) {
+	s, cfg := mutSky(141), mutCfg()
+	s.Ext[41] = 0.4
+	air := atmos.Airmass(40.5)
+	T := atmos.Transmission(air, 0.4)
+	sky, _, _ := atmos.SkyParts(s.ZenithNL, 0.4, 40.5, 180, atmos.Moon{})
+	sky += mutExtra(90.5, 0) * atmos.Absolute(air, 0.4)
+	for _, sb := range []float64{12, 16, 21, 26} {
+		r, _ := mutOne(t, cfg, s, catalog.Target{Name: "S", Type: "Galaxy", RADeg: 90.5, Size: 20, SurfBr: sb}, true)
+		obj := atmos.NanoLamberts(sb)
+		if want := T * T * (obj + s.RefNL) / (T*obj + max(sky, s.RefNL)); math.Abs(r.Weight[41]-want) > 1e-7 {
+			t.Errorf("SB %v: weight %v, want %v (T %.3f)", sb, r.Weight[41], want, T)
+		}
+	}
+	// A filter's gain past 1 is still capped at the same altitude's pristine
+	// sky, so under a dark sky a filtered target keeps gaining with height.
+	cfg.Filter = "ha"
+	for i := range s.Ext {
+		s.Ext[i] = 0.2
+	}
+	r, _ := mutOne(t, cfg, s, catalog.Target{Name: "N", Type: "Emission Nebula", RADeg: 90.5, Size: 20}, true)
+	if r.Filter != "ha" || r.Weight[41] >= r.Weight[60] || r.Weight[60] >= r.Weight[75] || r.Weight[75] >= 1 {
+		t.Errorf("filter %q, weights %v %v %v; want Hα, rising with altitude, under 1", r.Filter, r.Weight[41], r.Weight[60], r.Weight[75])
 	}
 }

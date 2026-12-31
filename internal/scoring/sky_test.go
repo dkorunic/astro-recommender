@@ -292,4 +292,9 @@ func TestWhy(t *testing.T) {
 			t.Errorf("Why(%s) = %q, want %q", c.t.Format("15:04"), got, c.want)
 		}
 	}
+	// CAMS's haze, as the score charges it: 10^(-0.8 × 1.086 × 0.5) of the SNR².
+	s.AOD = map[int64]float64{h.Add(time.Hour).Unix(): atmos.TypicalAOD + 0.5}
+	if got, want := s.Why(h.Add(time.Hour)), "37% of a clear sky: haze (AOD 0.60)"; got != want {
+		t.Errorf("Why in haze = %q, want %q", got, want)
+	}
 }

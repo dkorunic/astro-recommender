@@ -172,7 +172,7 @@ Marks: `~` estimated, `-` unknown or not applicable. In SUBS, `N nights` means m
 
 Narrow terminals drop columns in this order: STAR, RA+DEC, CON, UP, MAG, SB, SKY, SIZE, PX, TYPE, MAX ALT, FILTER (with framing SIZE goes right after SB). Colours follow `NO_COLOR`, `CLICOLOR_FORCE=1` and `TERM=dumb`. Warnings go to stderr.
 
-The forecast table's `GFS/ECMWF` column is those models' cloud cover beside `best_match`'s CLOUD, yellow where one differs by 40 points or more (JSON `forecast[].models`, `modelsDisagree`; a `*` in the terminal view's weather list (its title then says so), the percentage in yellow in the browser's); the score uses `best_match` alone. A terminal too narrow for it drops the column. The DEW SPREAD cell adds the fog chance from 30%: the share of the ECMWF ensemble's 51 members at 2 m humidity ≥ 95% (`1.9°C fog 59%`, red from 50%; JSON `forecast[].fogChance`; "fog" in the terminal view's and browser's weather lists from 50%), display only, since one run's humidity misses shallow radiation fog that the ensemble's spread shows. The `ENS CLEAR` column, from the same request, is the share of those members at 30% effective cloud or less (JSON `forecast[].clearChance`; in the browser's weather bar tooltip). That tooltip also names what costs the hour, worst first, with the share of a clear sky the score keeps (`18% of a clear sky: dew spread 0.5 °C, cloud 50%`), green from 70%, red to 30%: a CLOUD of 100% beside 60% clear is a toss-up, not an overcast night. Display only, and dropped after `GFS/ECMWF` when the terminal is still too narrow.
+The forecast table's `GFS/ECMWF` column is those models' cloud cover beside `best_match`'s CLOUD, yellow where one differs by 40 points or more (JSON `forecast[].models`, `modelsDisagree`; a `*` in the terminal view's weather list (its title then says so), the percentage in yellow in the browser's); the score uses `best_match` alone. A terminal too narrow for it drops the column. The DEW SPREAD cell adds the fog chance from 30%: the share of the ECMWF ensemble's 51 members at 2 m humidity ≥ 95% (`1.9°C fog 59%`, red from 50%; JSON `forecast[].fogChance`; "fog" in the terminal view's and browser's weather lists from 50%), display only, since one run's humidity misses shallow radiation fog that the ensemble's spread shows. The `ENS CLEAR` column, from the same request, is the share of those members at 30% effective cloud or less (JSON `forecast[].clearChance`; in the browser's weather bar tooltip). That tooltip also names what costs the hour, worst first, with the share of a clear sky the score keeps (`18% of a clear sky: dew spread 0.5 °C, cloud 50%`; CAMS haze too), green from 70%, red to 30%: a CLOUD of 100% beside 60% clear is a toss-up, not an overcast night. Display only, and dropped after `GFS/ECMWF` when the terminal is still too narrow.
 
 From an hour before dusk to dawn, the header's `Airport:` line gives the nearest airport's latest METAR within 20 km (at most 90 minutes old): `LDZA 11 km, 18:30: low cloud or fog now (OVC003)` in red, else `nothing low now (none below 5000 ft)` in green; JSON `airport`, the terminal view's and browser's Tonight panel. Low is broken or overcast cloud below 5000 ft, a hidden sky (`VV`), fog (`FG`, `FZFG`; not shallow or patchy fog) or visibility under 1 km. Display only: a METAR sees nothing above 5000 ft. In two winters at Zagreb, low cloud or fog reported at night was still reported 6 hours later in 85% of cases (93% for fog), and the report matched the station's later ones 81–90% of the time 1–6 hours ahead, against 67% for the forecast models ([MODELS.md](MODELS.md#weather)).
 
@@ -223,7 +223,7 @@ astro-recommender $L -no-weather -no-geocode -no-sqm -no-comets -no-solar       
 | `-twilight` | `astronomical` | `astronomical` (Sun < −18°) or `nautical` (< −12°) |
 | `-min-run` | `0` | Keep only targets observable unbroken for this long, e.g. `1h` |
 | `-n` | `20` | Objects listed |
-| `-plan` | off | Night plan with blocks of this length, e.g. `2h` |
+| `-plan` | off | Night plan with blocks of this length, e.g. `2h`; a remainder under half a block joins the last |
 | `-list` | `GaryImm` | [Built-in list](#target-lists) |
 | `-targets` | none | Own YAML file; overrides `-list` |
 | `-skip` | none | File of names to leave out, one per line, `#` comments; case and spaces ignored |
@@ -435,7 +435,7 @@ Added to any list and scored alike, from MPC's [`CometEls.txt`](https://www.mino
 
 ### Night plan
 
-`-plan 2h` assigns one target to each 2-hour block (and a shorter last block), considering all ranked targets, not only the `-n` listed.
+`-plan 2h` assigns one target to each 2-hour block, considering all ranked targets, not only the `-n` listed. What is left of the window becomes a shorter last block, or joins the block before it when under half a block.
 
 ```
 TIME         NAME      DESCRIPTION          TYPE    BLOCK SCORE  PEAK ALT
@@ -510,14 +510,14 @@ flowchart LR
     T["Targets<br/>list or -targets, comets;<br/>-type, region,<br/>size, -skip"] --> G{"Observable<br/>this minute?<br/>altitude, horizon,<br/>Moon distance"}
     G -- "no: 0" --> M
     G -- yes --> Q["weather<br/>cloud, rain, dew,<br/>gusts, transparency"]
-    Q --> E["× extinction²<br/>elevation,<br/>CAMS aerosols"]
+    Q --> E["× extinction<br/>elevation,<br/>CAMS aerosols"]
     E --> S["× sky weight<br/>object vs sky: glow,<br/>zodiacal, Milky Way,<br/>moonlight; best -filter"]
     S --> M["mean over<br/>the window"]
     M --> F["× framing<br/>fill ÷ mosaic panels"]
     F --> R["SCORE, ranked<br/>-min-run drops<br/>short runs"]
 ```
 
-`SCORE = framing × Σ(weather × extinction² × sky weight) / window minutes`, summed over observable minutes; mean altitude breaks ties. A minute counts by the SNR² it adds to a stack, so scores add up and one twice as high needs half the nights. Every formula and source is in [MODELS.md](MODELS.md).
+`SCORE = framing × Σ(weather × extinction × sky weight) / window minutes`, summed over observable minutes; mean altitude breaks ties. A minute counts by the SNR² it adds to a stack, so scores add up and one twice as high needs half the nights. Every formula and source is in [MODELS.md](MODELS.md).
 
 1. **Window.** Sun below the `-twilight` limit, searched from the site's solar noon.
 2. **Dropped before scoring.** Size outside limits, outside `-ra`/`-dec`, in `-skip`, or not of a `-type`.
@@ -534,9 +534,9 @@ flowchart LR
    | Transparency | 7Timer | class 1 → 8: ×1 → ×0.5, only for hours without CAMS AOD |
 
    Hours a source does not cover get the covered hours' mean, with a warning; a missing source counts as perfect sky. Weather does not affect UP or OBSERVABLE. Seeing does not affect SCORE; SUBS uses it to blur small objects. When no 60-minute run reaches 20% of a clear sky with seeing under 4″, the text report replaces the target table with the reason (`-json` and `-csv` still list targets).
-5. **Extinction.** `10^(−0.4 κ (X − 1))` with Pickering (2002) airmass, `κ = 0.1066 e^(−h/7996 m) + 0.029 + 1.086 AOD₅₅₀`. It dims the signal, so the score takes it squared. AOD comes from CAMS (the nearest hour, about 5 days ahead, else 0.1), thinned by `e^(−Δz/1.5 km)` for the site's height above the model cell.
+5. **Extinction.** `10^(−0.4 κ (X − 1))` with Pickering (2002) airmass, `κ = 0.1066 e^(−h/7996 m) + 0.029 + 1.086 AOD₅₅₀`. It dims the signal, not the sky, so it costs a faint object its square and one far brighter than the sky itself. AOD comes from CAMS (the nearest hour, about 5 days ahead, else 0.1), thinned by `e^(−Δz/1.5 km)` for the site's height above the model cell. CAMS aerosols past the typical 0.1 also dim the target at the zenith, `10^(−0.4 · 1.086 ΔAOD)`: AOD 0.6 leaves a faint target 37% of its score or less.
 6. **Sky brightness** at the target, each minute: zenith from `-sqm`, `-bortle`, DarkSkySites or 22.0; solar-cycle airglow (Noll et al. 2012, not with `-sqm`); Krisciunas & Schaefer (1991) brightening towards the horizon; zodiacal and galactic light for the direction (Leinert et al. 1998); moonlight after Winkler (2022) from phase, distance, altitudes and separation, dimmed in eclipses.
-7. **Sky weight.** `min(1, (S + B_ref) / (S + B))`, an SNR² ratio, with object surface brightness `S`, sky `B` and a pristine 22.0 sky `B_ref`, in linear units. Unknown `S` is sky-limited, `B_ref / B`. Star clusters use no `S`, as their faint members are what a night changes.
+7. **Sky weight.** `min(1, (S + B_ref) / (S + B))`, an SNR² ratio, with object surface brightness `S` as extinction leaves it, sky `B` and a pristine 22.0 sky `B_ref`, in linear units. Unknown `S` is sky-limited, `B_ref / B`. Star clusters use no `S`, as their faint members are what a night changes.
 
    `S` comes from a measured V value, else measured B moved to V, else (`~`) magnitude over the ellipse of the axes for galaxies and nebulae without a star's or cluster's magnitude. Emission nebulae with an Hα flux (Frew et al. 2013 for planetaries; Finkbeiner 2003 for those of 30′ and more without a surface brightness) use its lines instead.
 8. **Filters.** Emission-line light is split by typical line ratios per type; the sky by glow, Rayleigh (λ⁻⁴) and aerosol (λ⁻¹·³) moonlight over 400–700 nm. Filtered weight: `min(1, w² (S + B_ref) / (w S + B_band))`, with `w` the share of the object's light passed, and band-specific extinction. Each filter is worn all night; the highest gain wins, or with framing the fewest SUBS. The Moon limit shrinks down to 30% of the unfiltered one. Details: [MODELS.md](MODELS.md#nebula-filters).

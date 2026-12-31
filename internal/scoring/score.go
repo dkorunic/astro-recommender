@@ -364,18 +364,25 @@ func scoreTarget(cfg *config.Config, s *Sky, tg catalog.Target, ts []*tally, mos
 		}
 		// A minute adds SNR² to the stack, signal²/(signal+sky), here against
 		// the same object under a pristine dark sky: an object much brighter
-		// than the sky loses nothing, a faint or unknown one (objNL = 0) is
-		// sky-limited, RefNL/sky. Extinction dims the signal, so it counts
-		// squared; Quality is the share of the minute's subs that is usable,
-		// as Subs takes it, so it does not. Through a filter, the filtered
-		// weight with the bands' own extinction (their Rayleigh and aerosol
-		// parts scale with wavelength); the sky is then the sum of its parts
+		// than the sky loses nothing to it, a faint or unknown one (objNL = 0)
+		// is sky-limited, RefNL/sky. Extinction, against the zenith of a night
+		// of typical aerosols (Haze is the rest), dims the signal but not the
+		// sky, so it costs a sky-limited object its square and an
+		// object-limited one itself (dim, under the pristine sky; the gain is
+		// then the dimmed object's, seen). Quality is the share of the
+		// minute's subs that is usable, as Subs takes it, so it is not
+		// squared. Through a filter, the filtered weight with the bands' own
+		// extinction (their Rayleigh and aerosol parts scale with
+		// wavelength); the sky is then the sum of its parts
 		// (SkyBrightnessLit's to rounding), computed once for every filter.
 		air := atmos.Airmass(a)
-		ext := atmos.Transmission(air, s.Ext[i])
+		haze := 0.0
+		if s.Haze != nil {
+			haze = s.Haze[i]
+		}
 		// The zodiacal and galactic excess is tabulated above the
 		// atmosphere, so the whole column dims it, not the zenith-relative
-		// ext of the ground-measured sky and the score.
+		// extinction of the ground-measured sky and the score.
 		extraNL := extra * atmos.Absolute(air, s.Ext[i])
 		var glow, rayleigh, mie float64
 		parts, blur := false, -1.0
@@ -389,25 +396,26 @@ func scoreTarget(cfg *config.Config, s *Sky, tg catalog.Target, ts []*tally, mos
 				glow += extraNL
 				parts = true
 			}
-			// kb is the object's band's extinction coefficient, for the
-			// camera; trans keeps its own inline expression, which the
-			// compiler may fuse (FMA), so the score stays bit for bit.
-			var mag, trans, gain, kb float64
+			// kb is the object's band's extinction coefficient, its haze
+			// scaled as its aerosol part.
+			var mag, gain, kb, seen, seenRef, trans float64
 			if t.fp.w > 0 {
 				mag = onceMag(&partsMag, glow+rayleigh+mie)
-				trans = atmos.Transmission(air, s.ExtRayleigh[i]*t.fp.ray+s.ozone(i)+s.ExtAerosol[i]*t.fp.aer)
 				kb = s.ExtRayleigh[i]*t.fp.ray + s.ozone(i) + s.ExtAerosol[i]*t.fp.aer
-				gain = t.fp.gain(objNL, objRef, glow, rayleigh, mie)
+				trans = atmos.Hazed(air, kb, haze*t.fp.aer)
+				seen = trans * objNL
+				seenRef = seen + s.RefNL
+				gain = t.fp.gain(seen, seenRef, glow, rayleigh, mie)
 			} else {
 				sb := atmos.SkyBrightnessLit(s.ZenithNL, s.Ext[i], a, rho, s.MoonLight[i]) + extraNL
 				mag = atmos.MagFromNL(sb)
-				trans, kb = ext, s.Ext[i]
-				if emission {
-					trans = atmos.Transmission(air, s.Ext[i]+s.ExtRayleigh[i]*lineRay+s.ExtAerosol[i]*lineAer)
-					kb = s.Ext[i] + s.ExtRayleigh[i]*lineRay + s.ExtAerosol[i]*lineAer
-				}
-				gain = objRef / (objNL + sb)
+				kb = s.Ext[i] + s.ExtRayleigh[i]*lineRay + s.ExtAerosol[i]*lineAer // the lines' parts 0 for a continuum
+				trans = atmos.Hazed(air, kb, haze*(1+lineAer))
+				seen = trans * objNL
+				seenRef = seen + s.RefNL
+				gain = seenRef / (seen + sb)
 			}
+			dim := trans * trans * (objRef / seenRef)
 			if len(t.chans) > 0 {
 				if blur < 0 {
 					blur = cam.blur(i, air, ax, bx)
@@ -418,7 +426,7 @@ func scoreTarget(cfg *config.Config, s *Sky, tg catalog.Target, ts []*tally, mos
 			}
 			// The conversions round the weights before add, now inlined, sums
 			// them: fused into its sums (FMA) they would move SCORE's last bits.
-			t.add(i, a, float64(s.Quality[i]*trans*trans*min(1, gain)), float64(s.Quality[i]*trans*trans*gain), mag)
+			t.add(i, a, float64(s.Quality[i]*dim*min(1, gain)), float64(s.Quality[i]*dim*gain), mag)
 		}
 	}
 	r.MaxAlt, r.MaxAt = math.Asin(maxSin)/deg, s.Grid[maxAt]
@@ -782,7 +790,8 @@ var cameraPass = broadBands(cameraBand)
 // gain is the filter's SNR² against the same object unfiltered under a
 // pristine sky, uncapped: the target's signal is w of it, the sky the bands'
 // share of each part, so it goes as (w·S)²/(w·S + sky in the bands)
-// against S²/(S + RefNL) for the reference. scoreTarget caps it at 1, the
+// against S²/(S + RefNL) for the reference (objRef = S + RefNL), S the
+// object's light as extinction leaves it. scoreTarget caps it at 1, the
 // counterpart of the broadband min(1, objRef/(objNL + sky)): a minute
 // as good as unfiltered under a pristine sky.
 func (fp filterPass) gain(objNL, objRef, glow, rayleigh, mie float64) float64 {

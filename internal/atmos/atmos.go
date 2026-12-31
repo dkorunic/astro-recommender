@@ -124,6 +124,13 @@ func Transmission(airmass, k float64) float64 {
 	return exp10(-0.4 * k * (airmass - 1))
 }
 
+// Hazed is Transmission with haze more magnitudes lost at every altitude:
+// the zenith's own dimming, which Transmission leaves out, past a clean
+// night's.
+func Hazed(airmass, k, haze float64) float64 {
+	return exp10(-0.4*k*(airmass-1) - 0.4*haze)
+}
+
 // Absolute is the fraction of light from above the atmosphere (a catalogue
 // surface brightness, the photon zero point) that reaches the ground at
 // airmass, for k mag per airmass: Transmission with the zenith's own

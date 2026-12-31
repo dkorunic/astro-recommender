@@ -13,11 +13,22 @@ formulas behind the model changes.
 
 ### Changed
 - SCORE is the share of a perfect dark night the window is worth: each minute
-  counts by the SNR² it adds to a stack (extinction squared, the sky and filter
-  weights without their square root), not by its SNR, which overrated long
+  counts by the SNR² it adds to a stack (the sky and filter weights without
+  their square root), not by its SNR, which overrated long
   stretches of poor sky. Scores are lower (0.50 becomes about 0.25) and rankings
   shift a little; the colours turn at 0.44 and 0.11, the same skies as before.
   Scores no longer compare with earlier versions' or uptonight's.
+- Haze lowers SCORE at the zenith too: CAMS aerosols past the typical (AOD 0.1 at
+  sea level) dim the target at every altitude, as SUBS already counted. AOD 0.6
+  leaves a faint target near the zenith about 0.37 of its former score, where it
+  lost almost nothing. Nights of typical or cleaner air are unchanged. The
+  browser's weather hour tooltip names it (`haze (AOD 0.60)`).
+- Extinction costs an object brighter than the sky less: it dims the object, not
+  the sky, so SNR² falls by between T and T² rather than always T². Bright
+  planetaries and galaxies gain up to 0.07; faint and unknown ones are unchanged.
+- `-plan`: a remainder of the window shorter than half a block joins the last
+  block instead of getting a target of its own (69 of 2026's nights at 45° N
+  ended in a block under 30 minutes with `-plan 2h`).
 - `-plan` finds the plan with the highest total score. The greedy search with
   swaps fell short of it on 38% of 747 test plans, by up to 12.7%.
 - Extinction reads the aerosols of the nearest hour, like cloud, not those of the

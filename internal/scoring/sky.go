@@ -43,6 +43,7 @@ type Sky struct {
 	Ext          []float64       // extinction per grid minute, mag per airmass, at 550 nm: ExtRayleigh + atmos.OzoneExtinction + ExtAerosol
 	ExtRayleigh  []float64       // its Rayleigh part, which a filter band scales as λ⁻⁴
 	ExtAerosol   []float64       // its aerosol part, scaled as λ^-1.3
+	Haze         []float64       // mag at the zenith CAMS's aerosols dim a target past the typical (atmos.TypicalAOD at the site's height); 0 without CAMS, whose haze 7Timer's class weighs in Quality; nil in a hand-built Sky = none
 	MoonLight    []atmos.Moon    // atmos.MoonLight per grid minute, dimmed by Eclipse
 	Eclipse      []astro.Eclipse // astro.LunarEclipse per grid minute; nil when the Moon misses the Earth's shadow all window
 	Quality      []float64       // clear-sky fraction x rain x dew x fog x gust x transparency, 1 = perfect
@@ -368,7 +369,7 @@ func BuildSky(cfg *config.Config, f Forecast, start, end time.Time) Sky {
 
 	s.Quality = make([]float64, len(s.Grid))
 	s.Ext = make([]float64, len(s.Grid))
-	s.ExtRayleigh, s.ExtAerosol = make([]float64, len(s.Grid)), make([]float64, len(s.Grid))
+	s.ExtRayleigh, s.ExtAerosol, s.Haze = make([]float64, len(s.Grid)), make([]float64, len(s.Grid)), make([]float64, len(s.Grid))
 	s.MoonLight = make([]atmos.Moon, len(s.Grid))
 	// Weather and transparency per minute; ok marks the minutes each forecast covers.
 	sky, skyOK := make([]float64, len(s.Grid)), make([]bool, len(s.Grid))
@@ -378,6 +379,7 @@ func BuildSky(cfg *config.Config, f Forecast, start, end time.Time) Sky {
 	for i, t := range s.Grid {
 		s.Ext[i] = s.ExtinctionAt(t, cfg.Extinction)
 		s.ExtRayleigh[i], s.ExtAerosol[i] = s.extinctionParts(t, cfg.Extinction)
+		s.Haze[i] = s.hazeAt(t)
 		s.MoonLight[i] = atmos.MoonLight(s.Ext[i], s.ExtRayleigh[i], s.ExtAerosol[i], s.MoonAlt[i], phase[i], dist[i])
 		if s.Eclipse != nil {
 			s.MoonLight[i].NL *= s.Eclipse[i].Light
@@ -396,10 +398,10 @@ func BuildSky(cfg *config.Config, f Forecast, start, end time.Time) Sky {
 			s.Temp[i] = at.Temp
 			skyOK[i] = true
 		}
-		// Transparency: CAMS's aerosols are already in Ext, which dims the
-		// target by the airmass; 7Timer's class, its haze too, would count
-		// them twice, so it weighs only the hours without CAMS (-extinction,
-		// a failed or out-of-range fetch).
+		// Transparency: CAMS's aerosols already dim the target, by the
+		// airmass (Ext) and at the zenith (Haze); 7Timer's class, its haze
+		// too, would count them twice, so it weighs only the hours without
+		// CAMS (-extinction, a failed or out-of-range fetch).
 		a, astroOK := s.Astro[weather.AstroKey(t)]
 		switch _, cams := s.camsAt(t); {
 		case cams:
@@ -586,6 +588,9 @@ func (s *Sky) Why(t time.Time) string {
 		tr := ramp(float64(a.Transparency), 1, 8, 0.5)
 		costs, keep = append(costs, cost{fmt.Sprintf("transparency %d/8", a.Transparency), tr}), keep*tr
 	}
+	if haze := math.Pow(10, -0.8*s.hazeAt(t)); haze < 1 { // squared, as a faint object's SNR²
+		costs, keep = append(costs, cost{fmt.Sprintf("haze (AOD %.2f)", s.aodAt(t)), haze}), keep*haze
+	}
 	if seeing := s.forecastSeeing(t); seeing >= MaxSeeing {
 		costs = append(costs, cost{fmt.Sprintf("seeing %.1f\"", seeing), 0})
 	}
@@ -767,6 +772,17 @@ func (s *Sky) aodAt(t time.Time) float64 {
 	}
 
 	return atmos.AerosolAbove(atmos.TypicalAOD, s.Elevation)
+}
+
+// hazeAt is Sky.Haze at time t: what CAMS's aerosols take at the zenith, mag,
+// past typical ones at the site's height. Typical air is the score's perfect
+// night, so ordinary nights lose nothing and cleaner ones gain nothing.
+func (s *Sky) hazeAt(t time.Time) float64 {
+	if _, cams := s.camsAt(t); !cams || math.IsNaN(s.Elevation) {
+		return 0
+	}
+
+	return max(0, atmos.AerosolExtinction(s.aodAt(t)-atmos.AerosolAbove(atmos.TypicalAOD, s.Elevation)))
 }
 
 // hm formats a duration as the report's header does, "10h 05m".

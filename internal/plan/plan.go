@@ -22,7 +22,8 @@ type Slot struct {
 	PeakAlt    float64
 }
 
-// Make splits the window into blocks of length block and assigns each
+// Make splits the window into blocks of length block, a remainder shorter
+// than half of one joining the last, and assigns each
 // block one target, together the plan with the highest total score (assign).
 // Results must carry per-minute Alt and Weight over s.Grid (scoring.Score
 // with perMinute); one without them is a caller bug and panics.
@@ -31,7 +32,13 @@ func Make(s *scoring.Sky, results []scoring.Result, block time.Duration) []Slot 
 	n := max(1, int(block/time.Minute))
 	var bounds [][2]int
 	for lo := 0; lo < len(s.Grid); lo += n {
-		bounds = append(bounds, [2]int{lo, min(lo+n, len(s.Grid))})
+		hi := min(lo+n, len(s.Grid))
+		if b := len(bounds); b > 0 && 2*(hi-lo) < n { // minutes on a target of their own: not worth the slew
+			bounds[b-1][1] = hi
+
+			break
+		}
+		bounds = append(bounds, [2]int{lo, hi})
 	}
 	// score[j][b]: target j's summed weight over block b (x framing);
 	// meanAlt[j][b]: its mean altitude there while observable.
